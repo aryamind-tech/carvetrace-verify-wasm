@@ -1,12 +1,12 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
-//! Frame parser for the on-disk `.owp` layout (`OWP_SPECIFICATION.md` §3) and
-//! the non-cryptographic checks of §7 steps 1–6 (magic, CBOR header decode,
-//! header field validation, file-length check, payload SHA-256 check, payload
-//! Protobuf decode).
+//! Frame parser for the on-disk `.ctp` / `.owp` layout (`OWP_SPECIFICATION.md`
+//! §3) and the non-cryptographic checks of §7 steps 1–6 (magic, CBOR header
+//! decode, header field validation, file-length check, payload SHA-256 check,
+//! payload Protobuf decode).
 //!
-//! Mirrors `io.onde.verify.OwpFileReader` (Java) byte-for-byte. The
+//! Mirrors `io.carvetrace.verify.OwpFileReader` (Java) byte-for-byte. The
 //! cryptographic checks (§7 steps 7–17) live in [`crate::verifier`].
 
 use prost::Message;
@@ -14,8 +14,17 @@ use sha2::{Digest, Sha256};
 
 use crate::spec::OndeWitnessProof;
 
-/// Magic prefix per OWP §3.1 — ASCII bytes "OWP1".
+/// Magic prefix per OWP §3.1 — ASCII bytes "OWP1". v0.1.x writers emit this
+/// magic and the cross-impl harness fixture corpus stays on OWP1 so byte-
+/// identity is preserved by construction.
 pub const MAGIC: [u8; 4] = *b"OWP1";
+
+/// Additional magic accepted by the reader for forward-compat with brand-
+/// aligned files written by future versions. ASCII bytes "CTP1". Mirrors the
+/// Java verifier's `OwpFileReader.MAGIC_CTP1` (added in carvetrace-verify
+/// v0.1.2). Writers continue to emit [`MAGIC`]; the reader tolerates either
+/// prefix.
+pub const MAGIC_CTP1: [u8; 4] = *b"CTP1";
 
 /// Header schema version this implementation accepts.
 pub const SUPPORTED_HEADER_VERSION: u32 = 1;
@@ -51,7 +60,7 @@ pub enum OwpParseError {
     #[error("[file] file shorter than 4-byte magic prefix")]
     TooShort,
 
-    #[error("[file] bad magic — not an .owp file")]
+    #[error("[file] bad magic — not a .ctp/.owp file (expected OWP1 or CTP1)")]
     BadMagic,
 
     #[error("[header] {0}")]
@@ -119,7 +128,7 @@ pub fn parse(bytes: &[u8]) -> Result<OwpFile, OwpParseError> {
     if bytes.len() < MAGIC.len() {
         return Err(OwpParseError::TooShort);
     }
-    if bytes[..MAGIC.len()] != MAGIC {
+    if bytes[..MAGIC.len()] != MAGIC && bytes[..MAGIC.len()] != MAGIC_CTP1 {
         return Err(OwpParseError::BadMagic);
     }
 
@@ -308,5 +317,18 @@ mod tests {
     #[test]
     fn truncated_rejected() {
         assert_eq!(parse(b"OW").unwrap_err(), OwpParseError::TooShort);
+    }
+
+    #[test]
+    fn ctp1_magic_passes_magic_check() {
+        // The parser must accept CTP1 magic byte-for-byte alongside OWP1.
+        // A garbled CBOR header after the magic is fine here; the test asserts
+        // the magic byte alone does not trigger BadMagic.
+        let bytes = b"CTP1\xff\xff".to_vec();
+        let err = parse(&bytes).unwrap_err();
+        assert!(
+            !matches!(err, OwpParseError::BadMagic),
+            "CTP1 magic must not trigger BadMagic; got {err:?}",
+        );
     }
 }

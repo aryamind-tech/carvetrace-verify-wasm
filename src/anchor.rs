@@ -1,11 +1,11 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
 //! D50 ExternalTimeAnchor codec + verifier — Rust port (D-WASM-2 / D-WASM-3).
 //!
 //! This module mirrors the Java side at
-//! `io.onde.verify.anchor.Rfc3161AnchorVerifier` and the Python side at
-//! `onde_verify.anchor.verifier`. Two layers ship:
+//! `io.carvetrace.verify.anchor.Rfc3161AnchorVerifier` and the Python side at
+//! `carvetrace_verify.anchor.verifier`. Two layers ship:
 //!
 //! 1. **Codec layer** — [`parse_external_time_anchor_payload`] hand-decodes
 //!    the proto3 `ExternalTimeAnchor` payload (fields 1-4: `anchored_chain_hash`,
@@ -35,8 +35,8 @@ use crate::canonical::HASH_LEN;
 /// Per-D50.4 attribution surface for failed anchor verification.
 ///
 /// Mirrors the Java enum at
-/// `io.onde.verify.anchor.AnchorVerificationResult.AttributionCode` and
-/// the Python enum at `onde_verify.anchor.AttributionCode`. The
+/// `io.carvetrace.verify.anchor.AnchorVerificationResult.AttributionCode` and
+/// the Python enum at `carvetrace_verify.anchor.AttributionCode`. The
 /// cross-impl harness asserts every conformant verifier reports the
 /// same code on the same input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -179,7 +179,7 @@ impl core::fmt::Display for AnchorParseError {
 /// lifecycle event types — the parser is dependency-free. Mirrors the
 /// Python reference's `parse_external_time_anchor_payload`. Cross-impl
 /// conformance vectors at
-/// `onde-verify-python/tests/fixtures/anchor-vectors.json` (F + G).
+/// `carvetrace-verify-python/tests/fixtures/anchor-vectors.json` (F + G).
 pub fn parse_external_time_anchor_payload(
     payload: &[u8],
 ) -> Result<ExternalTimeAnchor, AnchorParseError> {

@@ -1,7 +1,7 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
-//! Cryptographic verification — port of `io.onde.verify.OwpVerifier` (Java).
+//! Cryptographic verification — port of `io.carvetrace.verify.OwpVerifier` (Java).
 //! Implements OWP §7 steps 7–17 against a parsed [`OwpFile`]. Frame-level
 //! parsing happens upstream in [`crate::frame`].
 

@@ -1,8 +1,8 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
 //! SHA-256 Merkle tree primitives — the Rust port of
-//! `io.onde.verify.MerkleTree` (Java) and the §5.2 algorithm in
+//! `io.carvetrace.verify.MerkleTree` (Java) and the §5.2 algorithm in
 //! `OWP_SPECIFICATION.md`.
 //!
 //! Two operations:

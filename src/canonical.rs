@@ -1,15 +1,15 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
 //! Canonical preimage encoding — Rust port of the Java/Python references.
 //!
-//! Spec: `onde/docs/onde_technical_spec_v3.0.md` §3.3 (normative).
+//! Spec: `carvetrace/docs/carvetrace_technical_spec_v3.1.md` §3.3 (normative).
 //!
 //! Two callable surfaces:
 //!
 //! - [`preimage`] / [`event_hash`] — single-party preimage (D43.5,
-//!   pre-D49). Mirrors `io.onde.protocol.chain.HashComputer.preimage`
-//!   on the Java side and `onde_verify.canonical.preimage.preimage`
+//!   pre-D49). Mirrors `io.carvetrace.protocol.chain.HashComputer.preimage`
+//!   on the Java side and `carvetrace_verify.canonical.preimage.preimage`
 //!   on the Python side.
 //! - [`preimage_multi_party`] / [`event_hash_multi_party`] — D49.3
 //!   multi-party extension (mode 0x00 returns byte-identical bytes
@@ -17,7 +17,7 @@
 //!   multi-party block immediately after `producer_key_fingerprint`).
 //!
 //! Conformance vectors at
-//! `onde-verify-python/tests/fixtures/multi-party-vectors.json`
+//! `carvetrace-verify-python/tests/fixtures/multi-party-vectors.json`
 //! exercise both surfaces. The Rust port MUST produce byte-identical
 //! `preimage_hex` and `expected_hash` for every listed vector — the
 //! cross-impl agreement contract per D-WASM-1.
@@ -119,7 +119,7 @@ impl core::fmt::Display for PreimageError {
     }
 }
 
-/// Compute the canonical single-party preimage for an Onde event.
+/// Compute the canonical single-party preimage for a witness-proof event.
 ///
 /// Wire layout (each field appended in order, no separator):
 ///
@@ -218,7 +218,7 @@ pub fn event_hash(
 /// || if THRESHOLD: threshold_required (4 bytes, big-endian signed int32)
 /// ```
 ///
-/// Mirrors Java `HashComputer.preimageMultiParty` (onde-protocol) +
+/// Mirrors Java `HashComputer.preimageMultiParty` (carvetrace-protocol) +
 /// Python `preimage_multi_party`. See spec §3.3 + SPEC_DECISIONS D49.3.
 #[allow(clippy::too_many_arguments)]
 pub fn preimage_multi_party(

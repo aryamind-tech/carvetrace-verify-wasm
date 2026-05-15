@@ -1,7 +1,7 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
-//! WebAssembly bindings: a single `verify_owp(bytes: &[u8])` entry point that
+//! WebAssembly bindings: a single `verify_ctp(bytes: &[u8])` entry point that
 //! returns a JS object the drag-and-drop UI renders. Compiled only when the
 //! `wasm` feature flag is on (set by `wasm-pack build`).
 
@@ -11,9 +11,9 @@ use crate::frame::parse;
 use crate::report::{SimpleJson, VerificationReport};
 use crate::verifier::verify;
 
-/// Entry point exposed to JavaScript. Accepts the raw `.owp` bytes (typically
-/// supplied via `await file.arrayBuffer()` then `new Uint8Array(buffer)`) and
-/// returns a structured object:
+/// Entry point exposed to JavaScript. Accepts the raw `.ctp` (or legacy
+/// `.owp`) bytes (typically supplied via `await file.arrayBuffer()` then
+/// `new Uint8Array(buffer)`) and returns a structured object:
 ///
 /// ```js
 /// {
@@ -30,7 +30,7 @@ use crate::verifier::verify;
 /// the bytes the page hands it. Verifiable in browser devtools by watching
 /// the network tab during a verification.
 #[wasm_bindgen]
-pub fn verify_owp(bytes: &[u8]) -> JsValue {
+pub fn verify_ctp(bytes: &[u8]) -> JsValue {
     let report = match parse(bytes) {
         Ok(file) => verify(&file),
         Err(parse_err) => {

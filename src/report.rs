@@ -1,8 +1,8 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
 //! Verification result types — the Rust counterpart of
-//! `io.onde.verify.VerificationReport` (Java). Both sides emit the same
+//! `io.carvetrace.verify.VerificationReport` (Java). Both sides emit the same
 //! check names ("signature", "chain_integrity", "merkle_inclusion",
 //! "schema_references", "producer_identity", "version", "file_format") and
 //! the same attribution units, so cross-language transcripts line up.
