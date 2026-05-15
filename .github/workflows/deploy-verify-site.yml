@@ -1,12 +1,12 @@
-# Deploy the verify.onde.io static site to Cloudflare Pages.
+# Deploy the verify.carvetrace.com static site to Cloudflare Pages.
 #
 # DORMANT BY DESIGN until operator wires the manual prerequisites:
 #
-#   1. Register `onde.io` (or whichever apex domain hosts verify.*).
-#   2. Cloudflare account + Pages project `verify-onde-io` exists.
-#   3. `verify.onde.io` CNAME points at `verify-onde-io.pages.dev`.
+#   1. Register `carvetrace.com` (or whichever apex domain hosts verify.*).
+#   2. Cloudflare account + Pages project `verify-carvetrace-com` exists.
+#   3. `verify.carvetrace.com` CNAME points at `verify-carvetrace-com.pages.dev`.
 #   4. GitHub repository secrets are configured:
-#        - CLOUDFLARE_API_TOKEN  (scoped to Pages on the verify-onde-io project)
+#        - CLOUDFLARE_API_TOKEN  (scoped to Pages on the verify-carvetrace-com project)
 #        - CLOUDFLARE_ACCOUNT_ID
 #
 # The cross-impl canary (Phase 4 of prompt 07.03) runs unconditionally before
@@ -20,7 +20,10 @@
 # fail loudly if a deploy is attempted with empty credentials, which is the
 # right failure mode (no silent partial deploy).
 
-name: Deploy verify.onde.io
+# TODO_OPERATOR_DOMAIN: verify.carvetrace.com is not registered as of 2026-05-15.
+# The deploy target / Pages project name / CNAME above will need to be re-pointed
+# to whichever public domain operator settles on for the CarveTrace verifier.
+name: Deploy verify.carvetrace.com
 
 on:
   push:
@@ -41,26 +44,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: onde-verify-wasm
+          path: carvetrace-verify-wasm
 
       # Optional sibling checkout of the fixture corpus (D-CC2). The canary
       # runs against the full corpus when this is present and falls back to
       # the in-repo bundled samples otherwise. The fallback keeps the deploy
-      # workflow self-contained even when onde-verify-python is private or
+      # workflow self-contained even when carvetrace-verify-python is private or
       # unavailable.
-      - name: Check out onde-verify-python (fixture corpus, optional)
+      - name: Check out carvetrace-verify-python (fixture corpus, optional)
         uses: actions/checkout@v4
         continue-on-error: true
         with:
-          repository: aryamind-tech/onde-verify-python
+          repository: aryamind-tech/carvetrace-verify-python
           ref: main
-          path: onde-verify-python
+          path: carvetrace-verify-python
           # Default GITHUB_TOKEN has read access only to the workflow's own
           # repo; cloning the private sibling needs a PAT with `repo` scope.
           # continue-on-error stays true: the canary falls back to in-repo
           # bundled samples if the cross-repo fetch is unavailable for any
           # reason (PAT not bound, secret rotated, etc.).
-          token: ${{ secrets.ONDE_CROSS_REPO_PAT }}
+          token: ${{ secrets.CARVETRACE_CROSS_REPO_PAT }}
 
       - name: Install Rust + wasm32 target
         uses: dtolnay/rust-toolchain@stable
@@ -73,8 +76,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            onde-verify-wasm/target
-          key: ${{ runner.os }}-cargo-deploy-${{ hashFiles('onde-verify-wasm/Cargo.lock') }}
+            carvetrace-verify-wasm/target
+          key: ${{ runner.os }}-cargo-deploy-${{ hashFiles('carvetrace-verify-wasm/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-deploy-
 
       - name: Install wasm-pack
@@ -89,7 +92,7 @@ jobs:
       # bundle that Cloudflare Pages serves; main.js imports it from
       # ./pkg/onde_verify_wasm.js relative to web/index.html.
       - name: Build WASM bundle (release, --target web)
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         run: |
           wasm-pack build --release --target web --out-dir web/pkg -- --features wasm
           ls -la web/pkg/
@@ -98,7 +101,7 @@ jobs:
       # cheap and both are scoped — the browser bundle (web/pkg/) ships, the
       # nodejs bundle (tests/conformance/pkg-node/) is a CI-only artefact.
       - name: Build WASM bundle (release, --target nodejs, for canary)
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         run: |
           wasm-pack build --release --target nodejs --out-dir tests/conformance/pkg-node -- --features wasm
 
@@ -107,9 +110,9 @@ jobs:
       # a manual wasm-opt pass keep the bundle well under the budget; this
       # gate catches accidental dependency creep before it ships.
       - name: 'Verify bundle size (hard cap: 500 KB)'
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         run: |
-          BUNDLE_BYTES=$(stat -c%s web/pkg/onde_verify_wasm_bg.wasm)
+          BUNDLE_BYTES=$(stat -c%s web/pkg/carvetrace_verify_wasm_bg.wasm)
           MAX_BYTES=$((500 * 1024))
           echo "WASM bundle: ${BUNDLE_BYTES} bytes (cap ${MAX_BYTES} bytes / 500 KB)"
           if [ "$BUNDLE_BYTES" -gt "$MAX_BYTES" ]; then
@@ -121,7 +124,7 @@ jobs:
       # Cheap and catches the common "removed an ID main.js writes into"
       # regression class.
       - name: Static-asset smoke test
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         run: node tests/web/index.test.js
 
       # The canary. Runs the freshly-built WASM through a small subset of
@@ -129,9 +132,9 @@ jobs:
       # disagreement — divergence between the WASM verifier and the canonical
       # spec is the highest-impact bug class for the customer-facing demo.
       - name: Cross-compatibility canary
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         env:
-          ONDE_FIXTURES_DIR: ${{ github.workspace }}/onde-verify-python/tests/corpus
+          CARVETRACE_FIXTURES_DIR: ${{ github.workspace }}/carvetrace-verify-python/tests/corpus
         run: node tests/web/canary.js
 
       # D-WASM trust assertion: load the static bundle in headless Chromium
@@ -139,13 +142,13 @@ jobs:
       # origin. Belt-and-suspenders alongside the CSP `connect-src 'self'`
       # — catches accidental `<link href="https://...">` regressions etc.
       - name: Install Playwright + Chromium
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         run: |
           npm install --no-save --no-audit --no-fund playwright
           npx --yes playwright install --with-deps chromium
 
       - name: No-outbound-network trust assertion
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         run: node tests/web/no-network.test.js
 
       - name: Deploy to Cloudflare Pages
@@ -153,7 +156,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: verify-onde-io
-          directory: onde-verify-wasm/web
+          projectName: verify-carvetrace-com
+          directory: carvetrace-verify-wasm/web
           # Cloudflare Pages serves the directory statically; no build
           # command is needed since we built the WASM ourselves above.

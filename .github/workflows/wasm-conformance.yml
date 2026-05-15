@@ -1,10 +1,10 @@
 # WASM verifier conformance against the shared cross-impl fixture corpus.
 #
 # Implements D-CC1 (three-way agreement) + D-CC2 (corpus in
-# onde-verify-python) + D-CC3 (Node.js target) for prompt 09.02.1.
+# carvetrace-verify-python) + D-CC3 (Node.js target) for prompt 09.02.1.
 #
 # This workflow is the WASM third leg of the existing Java↔Python
-# cross-impl harness in onde-verify-python/.github/workflows/cross-impl-harness.yml.
+# cross-impl harness in carvetrace-verify-python/.github/workflows/cross-impl-harness.yml.
 # Both running green on every push to their own repos = three-way agreement
 # enforced; if any verifier diverges, that repo's job goes red. A future
 # meta-repo workflow can aggregate the three signals once cross-repo
@@ -30,24 +30,24 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - name: Check out onde-verify-wasm
+      - name: Check out carvetrace-verify-wasm
         uses: actions/checkout@v4
         with:
-          path: onde-verify-wasm
+          path: carvetrace-verify-wasm
 
-      - name: Check out onde-verify-python (fixture corpus, D-CC2)
+      - name: Check out carvetrace-verify-python (fixture corpus, D-CC2)
         uses: actions/checkout@v4
         with:
-          repository: aryamind-tech/onde-verify-python
+          repository: aryamind-tech/carvetrace-verify-python
           # Match by ref name where possible; fall through to main otherwise.
           # Cross-repo PR coordination relies on co-named branches; for now
           # main is the default — refine when the first cross-repo PR
           # campaign needs it.
           ref: main
-          path: onde-verify-python
+          path: carvetrace-verify-python
           # Default GITHUB_TOKEN has read access only to the workflow's own
           # repo; cloning the private sibling needs a PAT with `repo` scope.
-          token: ${{ secrets.ONDE_CROSS_REPO_PAT }}
+          token: ${{ secrets.CARVETRACE_CROSS_REPO_PAT }}
 
       - name: Set up Rust toolchain (with wasm32-unknown-unknown target)
         uses: dtolnay/rust-toolchain@stable
@@ -60,8 +60,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            onde-verify-wasm/target
-          key: ${{ runner.os }}-cargo-wasm-${{ hashFiles('onde-verify-wasm/Cargo.lock') }}
+            carvetrace-verify-wasm/target
+          key: ${{ runner.os }}-cargo-wasm-${{ hashFiles('carvetrace-verify-wasm/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-wasm-
 
       - name: Install wasm-pack
@@ -73,11 +73,11 @@ jobs:
           node-version: '20'
 
       - name: Build WASM (Node.js target, --features wasm per D-CC3)
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         run: |
           # The default --target web build doesn't produce a CommonJS-loadable
           # module for the Node.js conformance harness. The wasm feature flag
-          # gates the wasm_bindgen entry points (verify_owp); it must be
+          # gates the wasm_bindgen entry points (verify_ctp); it must be
           # explicit since we override --out-dir and bypass the default
           # wasm-pack feature autodetection.
           wasm-pack build \
@@ -86,13 +86,13 @@ jobs:
               -- --features wasm
 
       - name: Run WASM conformance harness against shared fixture corpus
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         env:
-          # D-CC2: fixture corpus in onde-verify-python; resolve via env var
+          # D-CC2: fixture corpus in carvetrace-verify-python; resolve via env var
           # so the harness doesn't depend on the relative-path layout.
-          ONDE_FIXTURES_DIR: ${{ github.workspace }}/onde-verify-python/tests/corpus
+          CARVETRACE_FIXTURES_DIR: ${{ github.workspace }}/carvetrace-verify-python/tests/corpus
         run: node tests/conformance/conformance.js
 
       - name: Run Rust unit tests (regression guard)
-        working-directory: onde-verify-wasm
+        working-directory: carvetrace-verify-wasm
         run: cargo test --lib --tests
