@@ -1,0 +1,159 @@
+# Deploy the verify.onde.io static site to Cloudflare Pages.
+#
+# DORMANT BY DESIGN until operator wires the manual prerequisites:
+#
+#   1. Register `onde.io` (or whichever apex domain hosts verify.*).
+#   2. Cloudflare account + Pages project `verify-onde-io` exists.
+#   3. `verify.onde.io` CNAME points at `verify-onde-io.pages.dev`.
+#   4. GitHub repository secrets are configured:
+#        - CLOUDFLARE_API_TOKEN  (scoped to Pages on the verify-onde-io project)
+#        - CLOUDFLARE_ACCOUNT_ID
+#
+# The cross-impl canary (Phase 4 of prompt 07.03) runs unconditionally before
+# the deploy step. It loads a built --target nodejs WASM bundle and asserts
+# verdicts on a small subset of the shared corpus. Failure blocks the deploy.
+#
+# Both push triggers AND workflow_dispatch are wired so a tag-less merge to
+# main publishes the site. Operators wishing to suppress automatic deploys
+# while the secrets above are still missing can either remove the `push:`
+# block or leave the secrets unset — the cloudflare/pages-action step will
+# fail loudly if a deploy is attempted with empty credentials, which is the
+# right failure mode (no silent partial deploy).
+
+name: Deploy verify.onde.io
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'web/**'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'tests/web/**'
+      - '.github/workflows/deploy-verify-site.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: onde-verify-wasm
+
+      # Optional sibling checkout of the fixture corpus (D-CC2). The canary
+      # runs against the full corpus when this is present and falls back to
+      # the in-repo bundled samples otherwise. The fallback keeps the deploy
+      # workflow self-contained even when onde-verify-python is private or
+      # unavailable.
+      - name: Check out onde-verify-python (fixture corpus, optional)
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: aryamind-tech/onde-verify-python
+          ref: main
+          path: onde-verify-python
+          # Default GITHUB_TOKEN has read access only to the workflow's own
+          # repo; cloning the private sibling needs a PAT with `repo` scope.
+          # continue-on-error stays true: the canary falls back to in-repo
+          # bundled samples if the cross-repo fetch is unavailable for any
+          # reason (PAT not bound, secret rotated, etc.).
+          token: ${{ secrets.ONDE_CROSS_REPO_PAT }}
+
+      - name: Install Rust + wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo registry and target dir
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            onde-verify-wasm/target
+          key: ${{ runner.os }}-cargo-deploy-${{ hashFiles('onde-verify-wasm/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-deploy-
+
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --locked --version 0.14.0
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Build the browser-target WASM bundle straight into web/. This is the
+      # bundle that Cloudflare Pages serves; main.js imports it from
+      # ./pkg/onde_verify_wasm.js relative to web/index.html.
+      - name: Build WASM bundle (release, --target web)
+        working-directory: onde-verify-wasm
+        run: |
+          wasm-pack build --release --target web --out-dir web/pkg -- --features wasm
+          ls -la web/pkg/
+
+      # Build the Node.js-target bundle the canary uses. Two builds are
+      # cheap and both are scoped — the browser bundle (web/pkg/) ships, the
+      # nodejs bundle (tests/conformance/pkg-node/) is a CI-only artefact.
+      - name: Build WASM bundle (release, --target nodejs, for canary)
+        working-directory: onde-verify-wasm
+        run: |
+          wasm-pack build --release --target nodejs --out-dir tests/conformance/pkg-node -- --features wasm
+
+      # Bundle-size gate — hard cap at 500 KB per the prompt 05.05 budget.
+      # The release profile in Cargo.toml (opt-level="z" + LTO + strip) plus
+      # a manual wasm-opt pass keep the bundle well under the budget; this
+      # gate catches accidental dependency creep before it ships.
+      - name: 'Verify bundle size (hard cap: 500 KB)'
+        working-directory: onde-verify-wasm
+        run: |
+          BUNDLE_BYTES=$(stat -c%s web/pkg/onde_verify_wasm_bg.wasm)
+          MAX_BYTES=$((500 * 1024))
+          echo "WASM bundle: ${BUNDLE_BYTES} bytes (cap ${MAX_BYTES} bytes / 500 KB)"
+          if [ "$BUNDLE_BYTES" -gt "$MAX_BYTES" ]; then
+            echo "::error::WASM bundle ${BUNDLE_BYTES}B exceeds 500 KB cap (${MAX_BYTES}B). Review the most recent dependency changes; run \`wasm-opt -Oz\` if not already applied."
+            exit 1
+          fi
+
+      # Static-asset smoke test — DOM IDs, CSP, sample files, CTA anchors.
+      # Cheap and catches the common "removed an ID main.js writes into"
+      # regression class.
+      - name: Static-asset smoke test
+        working-directory: onde-verify-wasm
+        run: node tests/web/index.test.js
+
+      # The canary. Runs the freshly-built WASM through a small subset of
+      # the shared corpus and asserts verdicts. Blocks the deploy on any
+      # disagreement — divergence between the WASM verifier and the canonical
+      # spec is the highest-impact bug class for the customer-facing demo.
+      - name: Cross-compatibility canary
+        working-directory: onde-verify-wasm
+        env:
+          ONDE_FIXTURES_DIR: ${{ github.workspace }}/onde-verify-python/tests/corpus
+        run: node tests/web/canary.js
+
+      # D-WASM trust assertion: load the static bundle in headless Chromium
+      # and FAIL the deploy if any request reaches outside the page's own
+      # origin. Belt-and-suspenders alongside the CSP `connect-src 'self'`
+      # — catches accidental `<link href="https://...">` regressions etc.
+      - name: Install Playwright + Chromium
+        working-directory: onde-verify-wasm
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx --yes playwright install --with-deps chromium
+
+      - name: No-outbound-network trust assertion
+        working-directory: onde-verify-wasm
+        run: node tests/web/no-network.test.js
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/pages-action@v1
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          projectName: verify-onde-io
+          directory: onde-verify-wasm/web
+          # Cloudflare Pages serves the directory statically; no build
+          # command is needed since we built the WASM ourselves above.

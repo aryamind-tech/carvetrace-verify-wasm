@@ -1,0 +1,84 @@
+[package]
+name = "onde-verify-wasm"
+version = "0.1.0"
+edition = "2021"
+authors = ["The Onde Authors"]
+license = "Apache-2.0"
+description = "Browser-side .owp verifier for the Onde Witness Proof format. Pure Rust, compiled to WebAssembly."
+repository = "https://github.com/onde-io/onde-verify"
+
+# wasm-pack expects a [lib] target with cdylib + rlib so the crate produces a
+# .wasm artefact alongside reusable rlib for the unit tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Default build: no JS bindings, suitable for `cargo test` on the host.
+default = []
+# `wasm-pack build` enables this so wasm_bindgen is only compiled when targeting
+# the browser. Keeps the host-side test build minimal.
+wasm = ["wasm-bindgen", "serde", "serde-wasm-bindgen", "js-sys"]
+
+[dependencies]
+# Cryptography — strict no_std-friendly crates so the WASM bundle stays small.
+sha2 = "0.10"
+p256 = { version = "0.13", features = ["ecdsa", "pem"] }
+ecdsa = { version = "0.16", features = ["der"] }
+
+# Wire-format decoders.
+prost = "0.13"
+ciborium = "0.2"
+
+# Hex helpers for fingerprint comparisons.
+hex = "0.4"
+
+# Base64 for the PEM body decode in the verifier.
+base64 = "0.22"
+
+# Ergonomic error enums.
+thiserror = "1"
+
+# Optional WASM-only deps. wasm-pack flips the `wasm` feature.
+wasm-bindgen = { version = "0.2", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde-wasm-bindgen = { version = "0.6", optional = true }
+js-sys = { version = "0.3", optional = true }
+
+# Force the `js` feature on getrandom so the transitive dep pulled in by
+# p256/ecdsa compiles for the wasm32-unknown-unknown target. Verifiers don't
+# actually generate randomness, but the crate insists on a backend at link
+# time. This dep is conditional so the host-side test build stays clean.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+
+[build-dependencies]
+prost-build = "0.13"
+# Bundle a static protoc binary so the build does not depend on a system
+# install. The vendored protoc is ~7 MB on disk during build but does not ship
+# in the runtime artefact.
+protoc-bin-vendored = "3"
+
+[dev-dependencies]
+hex-literal = "0.4"
+# JSON parsing for cross-impl conformance fixtures (multi-party + anchor
+# vectors). Dev-only; does not affect the WASM bundle size budget.
+serde_json = "1"
+
+# Profile tuning for the released WASM bundle. The combination of `lto`,
+# `opt-level = "z"`, and `codegen-units = 1` plus `strip = true` is what gets
+# the bundle below the 500 KB compressed target.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# wasm-pack ships a bundled wasm-opt that lags upstream binaryen by several
+# releases and rejects the bulk-memory ops Rust 1.95 emits. Disable the
+# bundled pass and rely on the human running a current wasm-opt manually
+# (the README documents the invocation). The unoptimised release bundle is
+# still well within the 500 KB compressed budget; running a recent wasm-opt
+# brings it down further.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

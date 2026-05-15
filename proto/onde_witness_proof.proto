@@ -1,0 +1,172 @@
+// Onde Witness Proof (.owp) — canonical schema.
+//
+// This file is the single source of truth for the .owp format. Any
+// implementation that produces a conforming OndeWitnessProof message
+// is compatible with the Onde verifier. Reproduced verbatim from the
+// Onde technical specification, section T30, with the T31 analysis
+// extensions applied to ContractProof and ChainProof.
+//
+// Wire-level stability: field numbers are frozen. Add new fields with
+// new numbers; never reuse or renumber existing ones.
+
+syntax = "proto3";
+package onde.witness.v1;
+
+option java_package         = "io.onde.verify.spec";
+option java_multiple_files  = true;
+option java_outer_classname = "OndeWitnessProofProto";
+
+// Top-level proof envelope. Field 9 (proof_signature) is an ECDSA P-256
+// signature over the serialised bytes of fields 1-8 in tag order, which
+// is what the verifier reproduces during validation.
+message OndeWitnessProof {
+  uint32             version           = 1;
+  int64              generated_at_hlc  = 2;
+  ProofSubject       subject           = 3;
+  ChainProof         chain_proof       = 4;
+  ProducerIdentity   producer          = 5;
+  VerificationResult verification      = 6;
+  SchemaRegistry     schemas           = 7;
+  ContractProof      contract          = 8;  // optional
+  bytes              proof_signature   = 9;  // ECDSA over fields 1-8
+}
+
+message ProofSubject {
+  string log          = 1;
+  string producer_id  = 2;
+  int64  event_count  = 3;
+  bytes  from_hash    = 4;  // genesis = all zeros
+  bytes  to_hash      = 5;
+  int64  from_hlc     = 6;
+  int64  to_hlc       = 7;
+}
+
+// ChainProof carries the Merkle anchors and sibling paths that let a
+// verifier reconstruct the root hash without replaying the full log.
+// The optional causal_links field (T31 §36.3) reports temporal
+// consistency assessments for any declared `intended_after` edges.
+// The optional corroboration field (T31 §36.1, prompt 05.04) reports
+// cross-producer attestation strength for the events covered. Both
+// are advisory: they enhance interpretability without changing the
+// cryptographic verdict (per T31 framing). Field 6 is additive; the
+// signature scope (OWP §5.3) already covers it because it sits
+// inside OndeWitnessProof fields 1-8.
+message ChainProof {
+  repeated bytes          anchors        = 1;  // genesis + snapshot heads + to_hash
+  repeated bytes          merkle_paths   = 2;  // O(log N) sibling paths per anchor
+  string                  algorithm      = 3;  // "SHA256"
+  bool                    full_audit     = 4;  // true = from genesis, no compaction
+  repeated CausalLink     causal_links   = 5;  // T31 §36.3 — optional, advisory
+  CorroborationAnalysis   corroboration  = 6;  // T31 §36.1 — optional, advisory
+}
+
+message ProducerIdentity {
+  bytes  public_key_pem    = 1;
+  string key_fingerprint   = 2;
+  int64  valid_from_hlc    = 3;
+  bytes  previous_key_pem  = 4;
+}
+
+message VerificationResult {
+  VerificationStatus integrity     = 1;
+  VerificationStatus ordering      = 2;
+  VerificationStatus authenticity  = 3;
+  VerificationStatus completeness  = 4;
+  string             summary       = 5;
+}
+
+enum VerificationStatus {
+  VERIFIED = 0;
+  PARTIAL  = 1;
+  FAILED   = 2;
+}
+
+message SchemaRegistry {
+  repeated SchemaEntry schemas        = 1;
+  bytes                log_head_hash  = 2;
+}
+
+message SchemaEntry {
+  bytes  hash          = 1;
+  string event_type    = 2;
+  uint32 version       = 3;
+  bytes  proto_bytes   = 4;
+  int64  published_at  = 5;
+}
+
+// ContractProof — extended with CommitmentTimingAnalysis (T31 §36.2).
+// The timing assessment is advisory: HLC ordering is not real-world
+// time. Verifiers must surface the assessment but never treat it as
+// a deterministic verdict on contract validity.
+message ContractProof {
+  bytes                       trigger_hash               = 1;
+  bytes                       commitment_hash            = 2;
+  bytes                       obligation_hash            = 3;
+  string                      time_bound                 = 4;  // ISO8601
+  int64                       actual_delta_ms            = 5;
+  bool                        performance_met            = 6;
+  string                      contract_id                = 7;
+  CommitmentTimingAnalysis    commitment_timing_analysis = 8;  // T31 §36.2
+}
+
+// T31 §36.2 — assessment of the HLC relationship between commitment
+// and trigger events.
+message CommitmentTimingAnalysis {
+  int64                  commitment_hlc  = 1;
+  int64                  trigger_hlc     = 2;
+  int64                  delta_ms        = 3;
+  TimingAssessment       assessment      = 4;
+  HlcConfidence          hlc_confidence  = 5;
+}
+
+enum TimingAssessment {
+  PRE_TRIGGER  = 0;
+  SIMULTANEOUS = 1;
+  POST_TRIGGER = 2;
+}
+
+enum HlcConfidence {
+  HLC_UNKNOWN = 0;
+  HLC_LOW     = 1;
+  HLC_MEDIUM  = 2;
+  HLC_HIGH    = 3;
+}
+
+// T31 §36.3 — temporal consistency check for a declared `intended_after`
+// edge. Three states form a spectrum, not a binary verdict.
+message CausalLink {
+  bytes                from        = 1;
+  bytes                to          = 2;
+  CausalAssessment     assessment  = 3;
+  double               delta_ms    = 4;
+  string               note        = 5;
+}
+
+enum CausalAssessment {
+  COHERENT   = 0;
+  SUSPICIOUS = 1;
+  IMPOSSIBLE = 2;
+}
+
+// T31 §36.1 — corroboration analysis (tawatur). Reports how widely
+// the events covered by this proof are independently attested by
+// other producers. The `corroboration_index` is the count of distinct
+// independent producers whose chains reference any event in
+// `subject` via `intended_after` (or other cross-chain links). A
+// higher index implies stronger joint testimony. This field is
+// advisory: a low index does not invalidate cryptographic
+// verification. The interpretation lives in
+// `io.onde.verify.analysis.AnalysisInterpreter`.
+message CorroborationAnalysis {
+  int32                       corroboration_index   = 1;
+  repeated string             corroborating_producers = 2;
+  CorroborationConfidence     confidence              = 3;
+  string                      note                    = 4;
+}
+
+enum CorroborationConfidence {
+  CORROBORATION_UNKNOWN = 0;
+  CORROBORATION_LOW     = 1;
+  CORROBORATION_MEDIUM  = 2;
+  CORROBORATION_HIGH    = 3;
+}

@@ -1,0 +1,178 @@
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* D53.3 visual discipline — serif body, conservative palette, no decorative
+   gradients/shadows/rounded corners. The drop-zone retains a subtle dashed
+   border because that is functional UI, not decoration; everything else
+   follows the evidence-grade discipline.
+   Factored out of index.html during 07.03 Phase 2 so the static asset is a
+   first-class file (easier to review, easier to cache). The CSP allows
+   `style-src 'self'` which covers this stylesheet. */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #ffffff;
+  color: #1a1a1a;
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-size: 11pt;
+  line-height: 1.5;
+}
+header { padding: 32px 24px 8px; max-width: 720px; margin: 0 auto; }
+header h1 { margin: 0 0 4px; font-size: 22pt; font-weight: normal; }
+header p { margin: 0; color: #555; font-size: 11pt; }
+main { max-width: 720px; margin: 24px auto; padding: 0 24px 48px; }
+.drop {
+  border: 2px dashed #c8c8c8;
+  padding: 64px 24px;
+  text-align: center;
+  cursor: pointer;
+}
+.drop.dragover { border-color: #1a73e8; background: #f0f6ff; }
+.drop p { margin: 0; color: #555; font-size: 11pt; }
+.drop strong { display: block; font-size: 14pt; color: #1a1a1a; margin-bottom: 6px; }
+.drop input { display: none; }
+.privacy {
+  margin-top: 16px;
+  font-size: 10pt;
+  color: #555;
+  text-align: center;
+}
+
+/* Conversion-CTA block (Phase 6 of prompt 07.03). Three short lines beneath
+   the drop zone that point a curious prospect at the next step:
+   - the OWP spec (curiosity-driven)
+   - the Onde marketing site (brand)
+   - the Witness commercial product (revenue-generating conversion path)
+   Restrained styling so the CTA does not dominate the verification surface. */
+.cta {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid #e0e0e0;
+  font-size: 10pt;
+  color: #1a1a1a;
+  text-align: center;
+}
+.cta p { margin: 4px 0; }
+.cta a { color: #1a73e8; text-decoration: none; }
+.cta a:hover { text-decoration: underline; }
+.cta .conversion { font-weight: bold; }
+
+/* Action bar above the evidence panel — Print / Copy URL buttons. */
+.actions {
+  display: none;
+  margin: 24px 0 8px;
+  text-align: right;
+}
+.actions.shown { display: block; }
+.actions button {
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-size: 10pt;
+  padding: 6px 12px;
+  border: 1px solid #1a1a1a;
+  background: #ffffff;
+  color: #1a1a1a;
+  cursor: pointer;
+  margin-left: 6px;
+}
+.actions button:hover { background: #f0f0f0; }
+.actions button:disabled { color: #999; border-color: #999; cursor: not-allowed; }
+
+/* Evidence summary panel — same DOM shape and CSS classes as the Java
+   EvidenceSummaryRenderer's HTML output. Keep these aligned so customers
+   who download via "Print to PDF" get a layout consistent with the
+   server-rendered PDF in onde-verify --summary pdf. */
+#evidence {
+  display: none;
+  background: #ffffff;
+  padding: 0;
+}
+#evidence.shown { display: block; }
+.evidence-summary { padding: 0; }
+h2 {
+  font-size: 13pt;
+  margin: 18pt 0 6pt 0;
+  font-weight: bold;
+  border-bottom: 1px solid #1a1a1a;
+  padding-bottom: 2pt;
+}
+.verdict {
+  padding: 8pt 12pt;
+  border: 2px solid #1a1a1a;
+  margin: 8pt 0;
+  font-size: 12pt;
+}
+.verdict.verified { border-color: #1e7c34; color: #1e7c34; }
+.verdict.failed { border-color: #c5221f; color: #c5221f; }
+.verdict.error  { border-color: #9d6402; color: #9d6402; }
+.verdict-label { font-weight: bold; letter-spacing: 0.05em; }
+.verdict-detail { display: block; margin-top: 4pt; font-size: 10pt; color: #1a1a1a; }
+table { width: 100%; border-collapse: collapse; margin-top: 4pt; }
+th, td {
+  padding: 4pt 6pt;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid #d0d0d0;
+  font-size: 10pt;
+}
+th { font-weight: normal; color: #555; width: 35%; }
+.hash, code, .mono {
+  font-family: 'Courier New', 'Liberation Mono', monospace;
+  font-size: 10pt;
+  word-break: break-all;
+}
+.status-pass { color: #1e7c34; font-weight: bold; }
+.status-fail { color: #c5221f; font-weight: bold; }
+.status-skip { color: #555; }
+.attribution {
+  margin-top: 6pt;
+  padding: 6pt 8pt;
+  border-left: 3px solid #c5221f;
+  font-size: 10pt;
+}
+.warnings {
+  margin-top: 12pt;
+  padding: 8pt 10pt;
+  border-left: 3px solid #d97706;
+  font-size: 10pt;
+}
+p.trust { font-size: 10pt; }
+.verifier-footer {
+  margin-top: 24pt;
+  padding-top: 8pt;
+  border-top: 1px solid #1a1a1a;
+  font-size: 9pt;
+  color: #555;
+}
+
+footer.site-footer {
+  max-width: 720px;
+  margin: 32px auto;
+  padding: 0 24px;
+  text-align: center;
+  font-size: 9pt;
+  color: #555;
+}
+footer.site-footer a { color: #1a73e8; text-decoration: none; }
+
+/* Print styles — hide drop zone, action bar, site footer; render only
+   the evidence summary in evidence-grade form. */
+@media print {
+  header, .drop, .privacy, .cta, .actions, footer.site-footer { display: none !important; }
+  #evidence { display: block !important; padding: 0; }
+  main { max-width: none; padding: 0; margin: 0; }
+  body { background: #ffffff; }
+}

@@ -1,0 +1,98 @@
+# WASM verifier conformance against the shared cross-impl fixture corpus.
+#
+# Implements D-CC1 (three-way agreement) + D-CC2 (corpus in
+# onde-verify-python) + D-CC3 (Node.js target) for prompt 09.02.1.
+#
+# This workflow is the WASM third leg of the existing Java↔Python
+# cross-impl harness in onde-verify-python/.github/workflows/cross-impl-harness.yml.
+# Both running green on every push to their own repos = three-way agreement
+# enforced; if any verifier diverges, that repo's job goes red. A future
+# meta-repo workflow can aggregate the three signals once cross-repo
+# workflow_run triggers are wired (out of scope for 09.02.1).
+#
+# Failing builds in this test artefact do NOT block the customer product
+# release, mirroring the cross-impl-harness.yml position note. The harness
+# is the regression check; if it red-lights, a spec or implementation
+# patch is needed before the next release tag goes out.
+
+name: WASM cross-impl conformance
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  wasm-conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out onde-verify-wasm
+        uses: actions/checkout@v4
+        with:
+          path: onde-verify-wasm
+
+      - name: Check out onde-verify-python (fixture corpus, D-CC2)
+        uses: actions/checkout@v4
+        with:
+          repository: aryamind-tech/onde-verify-python
+          # Match by ref name where possible; fall through to main otherwise.
+          # Cross-repo PR coordination relies on co-named branches; for now
+          # main is the default — refine when the first cross-repo PR
+          # campaign needs it.
+          ref: main
+          path: onde-verify-python
+          # Default GITHUB_TOKEN has read access only to the workflow's own
+          # repo; cloning the private sibling needs a PAT with `repo` scope.
+          token: ${{ secrets.ONDE_CROSS_REPO_PAT }}
+
+      - name: Set up Rust toolchain (with wasm32-unknown-unknown target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo registry and target dir
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            onde-verify-wasm/target
+          key: ${{ runner.os }}-cargo-wasm-${{ hashFiles('onde-verify-wasm/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-wasm-
+
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --locked --version 0.14.0
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build WASM (Node.js target, --features wasm per D-CC3)
+        working-directory: onde-verify-wasm
+        run: |
+          # The default --target web build doesn't produce a CommonJS-loadable
+          # module for the Node.js conformance harness. The wasm feature flag
+          # gates the wasm_bindgen entry points (verify_owp); it must be
+          # explicit since we override --out-dir and bypass the default
+          # wasm-pack feature autodetection.
+          wasm-pack build \
+              --target nodejs \
+              --out-dir tests/conformance/pkg-node \
+              -- --features wasm
+
+      - name: Run WASM conformance harness against shared fixture corpus
+        working-directory: onde-verify-wasm
+        env:
+          # D-CC2: fixture corpus in onde-verify-python; resolve via env var
+          # so the harness doesn't depend on the relative-path layout.
+          ONDE_FIXTURES_DIR: ${{ github.workspace }}/onde-verify-python/tests/corpus
+        run: node tests/conformance/conformance.js
+
+      - name: Run Rust unit tests (regression guard)
+        working-directory: onde-verify-wasm
+        run: cargo test --lib --tests
