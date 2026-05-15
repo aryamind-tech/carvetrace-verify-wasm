@@ -3,7 +3,7 @@
 
 //! SHA-256 Merkle tree primitives — the Rust port of
 //! `io.carvetrace.verify.MerkleTree` (Java) and the §5.2 algorithm in
-//! `OWP_SPECIFICATION.md`.
+//! `CTP_SPECIFICATION.md`.
 //!
 //! Two operations:
 //!
@@ -45,7 +45,7 @@ pub enum MerkleError {
     BadPositionByte(u8),
 }
 
-/// Compute the Merkle root over `leaves` per OWP §5.2.
+/// Compute the Merkle root over `leaves` per CTP §5.2.
 ///
 /// * Single-leaf input returns a copy of the leaf (root of a one-node tree
 ///   is the node itself).

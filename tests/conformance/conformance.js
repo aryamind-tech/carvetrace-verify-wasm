@@ -14,10 +14,10 @@
 // each Python step ID to its corresponding axis at comparison time and
 // matches that against the WASM verifier's `failure.check` field. The
 // attribution string is normalised the same way run_cross_impl.py does
-// (lowercase, strip 'header.' / 'OndeWitnessProof.' / 'ProofSubject.'
+// (lowercase, strip 'header.' / 'CtpWitnessProof.' / 'ProofSubject.'
 // prefixes) so semantic equivalents read as match.
 //
-// Verdicts collapse to the OWP §7 2-state contract: WASM "VERIFIED" -> PASS,
+// Verdicts collapse to the CTP §7 2-state contract: WASM "VERIFIED" -> PASS,
 // "FAILED" / "ERROR" -> FAIL.
 //
 // Exit code 0 only when every fixture's verdict + axis + attribution agree.
@@ -102,7 +102,7 @@ function normalizeVerdict(verdict) {
 function normalizeAttribution(attr) {
     if (attr == null) return null;
     let s = String(attr).trim().toLowerCase();
-    const prefixes = ['header.', 'ondewitnessproof.', 'proofsubject.', 'producer', 'schemaentry['];
+    const prefixes = ['header.', 'ctpwitnessproof.', 'proofsubject.', 'producer', 'schemaentry['];
     for (const prefix of prefixes) {
         if (s.startsWith(prefix)) {
             s = s.slice(prefix.length);
@@ -117,8 +117,8 @@ function normalizeAttribution(attr) {
 //    in a normalised shape.
 // --------------------------------------------------------------------------
 
-function runWasm(owpPath) {
-    const bytes = fs.readFileSync(owpPath);
+function runWasm(ctpPath) {
+    const bytes = fs.readFileSync(ctpPath);
     let raw;
     try {
         raw = verify_ctp(new Uint8Array(bytes));
@@ -144,7 +144,7 @@ function runWasm(owpPath) {
 
 // --------------------------------------------------------------------------
 // 6. Compare WASM result to expected. Verdict + axis + attribution all must
-//    match per the OWP §7 deterministic-output guarantee.
+//    match per the CTP §7 deterministic-output guarantee.
 // --------------------------------------------------------------------------
 
 function compare(wasmResult, expected) {
@@ -175,21 +175,21 @@ function compare(wasmResult, expected) {
 // 7. Iterate the corpus, print per-fixture lines + summary.
 // --------------------------------------------------------------------------
 
-function listOwpFiles(dir) {
+function listCtpFiles(dir) {
     if (!fs.existsSync(dir)) return [];
     return fs.readdirSync(dir)
-        .filter(f => f.endsWith('.owp'))
+        .filter(f => f.endsWith('.ctp'))
         .sort()
         .map(f => path.join(dir, f));
 }
 
 const fixtures = [
-    ...listOwpFiles(VALID_DIR),
-    ...listOwpFiles(TAMPERED_DIR),
+    ...listCtpFiles(VALID_DIR),
+    ...listCtpFiles(TAMPERED_DIR),
 ];
 
 if (fixtures.length === 0) {
-    console.error(`ERROR: no .owp fixtures found under ${FIXTURES_DIR}`);
+    console.error(`ERROR: no .ctp fixtures found under ${FIXTURES_DIR}`);
     process.exit(2);
 }
 
@@ -202,14 +202,14 @@ let passed = 0;
 let failed = 0;
 const failures = [];
 
-for (const owpPath of fixtures) {
-    const basename = path.basename(owpPath);
+for (const ctpPath of fixtures) {
+    const basename = path.basename(ctpPath);
     const expected = EXPECTED[basename];
     if (!expected) {
         console.warn(`  SKIP      ${basename} — no entry in expected.json`);
         continue;
     }
-    const wasmResult = runWasm(owpPath);
+    const wasmResult = runWasm(ctpPath);
     const cmp = compare(wasmResult, expected);
 
     const expAxis = expected.first_failure_step

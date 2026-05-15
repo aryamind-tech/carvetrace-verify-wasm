@@ -12,7 +12,7 @@ use crate::report::{SimpleJson, VerificationReport};
 use crate::verifier::verify;
 
 /// Entry point exposed to JavaScript. Accepts the raw `.ctp` (or legacy
-/// `.owp`) bytes (typically supplied via `await file.arrayBuffer()` then
+/// `.ctp`) bytes (typically supplied via `await file.arrayBuffer()` then
 /// `new Uint8Array(buffer)`) and returns a structured object:
 ///
 /// ```js

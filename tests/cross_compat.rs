@@ -30,8 +30,8 @@ fn fixture(name: &str) -> Vec<u8> {
 
 #[test]
 fn vector_a_verifies_under_rust_verifier() {
-    let bytes = fixture("vector_a.owp");
-    let parsed = parse(&bytes).expect("vector_a.owp must parse");
+    let bytes = fixture("vector_a.ctp");
+    let parsed = parse(&bytes).expect("vector_a.ctp must parse");
     let report = verify(&parsed);
     assert_eq!(
         report.result,
@@ -50,21 +50,21 @@ fn vector_a_verifies_under_rust_verifier() {
 
 #[test]
 fn vector_b_signature_tampered_fails_with_signature_attribution() {
-    let bytes = fixture("vector_b_signature_tampered.owp");
+    let bytes = fixture("vector_b_signature_tampered.ctp");
     let parsed = parse(&bytes).expect("payload-hash check should still pass");
     let report = verify(&parsed);
     assert_eq!(report.result, VerificationResult::Failed);
     let failure = report.failure.expect("must report failure");
     assert_eq!(failure.check, "signature");
-    assert_eq!(failure.attribution, "OndeWitnessProof.proof_signature");
+    assert_eq!(failure.attribution, "CtpWitnessProof.proof_signature");
 }
 
 #[test]
 fn vector_b_payload_tampered_fails_at_header_h() {
     // Payload tampering breaks the SHA-256 in the CBOR header before the
     // protobuf decoder runs — exactly the same behaviour as the Java
-    // verifier per OWP §7 step 5.
-    let bytes = fixture("vector_b_payload_tampered.owp");
+    // verifier per CTP §7 step 5.
+    let bytes = fixture("vector_b_payload_tampered.ctp");
     let err = parse(&bytes).expect_err("payload-hash check must fail");
     assert_eq!(err.attribution(), "header.h");
 }

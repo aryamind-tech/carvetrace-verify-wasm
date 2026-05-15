@@ -3,21 +3,22 @@
 
 //! Browser-side `.ctp` verifier. Pure Rust, compiled to WebAssembly via
 //! `wasm-pack`. The implementation mirrors the algorithm in
-//! `OWP_SPECIFICATION.md` §7 (the canonical spec) and produces byte-for-byte
+//! `CTP_SPECIFICATION.md` §7 (the canonical spec) and produces byte-for-byte
 //! identical PASS/FAIL outcomes to the Java verifier in
-//! `io.carvetrace.verify.OwpVerifier`.
+//! `io.carvetrace.verify.CtpVerifier`.
 //!
-//! Forked from `onde-verify-wasm` during the 2026-05-15 Onde→CarveTrace
-//! migration. The wire format is identical (the file magic accepts both
-//! "OWP1" and "CTP1" bytes; the proto namespace `onde.witness.v1` is the
-//! canonical schema lineage and stays unchanged).
+//! Forked from the upstream Onde verifier during the 2026-05-15 Onde→CarveTrace
+//! migration, then dropped the legacy CTP1 magic-byte acceptance during the
+//! CARVETRACE.REBRAND.SHIP no-back-compat pass (2026-05-15). The reader
+//! now accepts only the "CTP1" file magic. Proto package is
+//! `carvetrace.witness.v1`.
 //!
 //! ## Module layout
 //!
-//! - [`spec`] — types generated from `proto/onde_witness_proof.proto`.
+//! - [`spec`] — types generated from `proto/ctp_witness_proof.proto`.
 //! - [`merkle`] — port of `io.carvetrace.verify.MerkleTree` (§5.2).
-//! - [`frame`] — port of `io.carvetrace.verify.OwpFileReader` (§3, §7 1–6).
-//! - [`verifier`] — port of `io.carvetrace.verify.OwpVerifier` (§7 7–17).
+//! - [`frame`] — port of `io.carvetrace.verify.CtpFileReader` (§3, §7 1–6).
+//! - [`verifier`] — port of `io.carvetrace.verify.CtpVerifier` (§7 7–17).
 //! - [`wasm`] — `wasm_bindgen` shim that exposes `verify_ctp(bytes)` to JS.
 //!
 //! Cross-compatibility with the Java verifier is verified in `tests/`. If
@@ -31,18 +32,18 @@ pub mod report;
 pub mod canonical;
 pub mod anchor;
 
-/// Generated Protobuf types — `OndeWitnessProof`, `ProofSubject`, etc. — under
-/// the path the .proto file declares (`onde.witness.v1`, the canonical
+/// Generated Protobuf types — `CtpWitnessProof`, `ProofSubject`, etc. — under
+/// the path the .proto file declares (`carvetrace.witness.v1`, the canonical
 /// schema namespace, preserved across the Onde→CarveTrace rename). Re-
 /// exported so downstream callers can write
-/// `carvetrace_verify_wasm::spec::OndeWitnessProof`.
+/// `carvetrace_verify_wasm::spec::CtpWitnessProof`.
 pub mod spec {
-    include!(concat!(env!("OUT_DIR"), "/onde.witness.v1.rs"));
+    include!(concat!(env!("OUT_DIR"), "/carvetrace.witness.v1.rs"));
 }
 
 #[cfg(feature = "wasm")]
 pub mod wasm;
 
-pub use frame::{parse, OwpFile, OwpParseError};
+pub use frame::{parse, CtpFile, CtpParseError};
 pub use report::{CheckStatus, Failure, VerificationReport, VerificationResult};
 pub use verifier::verify;

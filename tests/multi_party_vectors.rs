@@ -11,7 +11,7 @@
 //! agreement contract per F-15 closure (prompt 09.07.2).
 //!
 //! Locating the fixture: the test resolves the path via the
-//! `ONDE_VERIFY_PYTHON` env var if set (operator override), otherwise
+//! `CARVETRACE_VERIFY_PYTHON` env var if set (operator override), otherwise
 //! falls back to the sibling-checkout convention used by the rest of
 //! the cross-impl harness (`../carvetrace-verify-python/...`). When the
 //! fixture is unreachable the test panics with a clear hint instead
@@ -23,7 +23,7 @@ use std::path::PathBuf;
 use carvetrace_verify_wasm::canonical::{event_hash_multi_party, preimage_multi_party};
 
 fn fixture_path() -> PathBuf {
-    if let Ok(env) = std::env::var("ONDE_VERIFY_PYTHON") {
+    if let Ok(env) = std::env::var("CARVETRACE_VERIFY_PYTHON") {
         let mut p = PathBuf::from(env);
         p.push("tests/fixtures/multi-party-vectors.json");
         return p;
@@ -38,7 +38,7 @@ fn load_fixture() -> serde_json::Value {
     let path = fixture_path();
     let bytes = fs::read(&path).unwrap_or_else(|e| {
         panic!(
-            "missing fixture at {} (set ONDE_VERIFY_PYTHON to override): {e}",
+            "missing fixture at {} (set CARVETRACE_VERIFY_PYTHON to override): {e}",
             path.display()
         )
     });

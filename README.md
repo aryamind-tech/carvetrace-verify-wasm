@@ -3,16 +3,15 @@
 Browser-side verifier for the CarveTrace witness-proof (`.ctp`) file format.
 Pure Rust, compiled to WebAssembly via `wasm-pack`.
 
-Forked from `onde-verify-wasm` during the 2026-05-15 Onde→CarveTrace
-migration. The wire format is identical and the file magic accepts both
-`OWP1` (legacy) and `CTP1` (CarveTrace-branded) prefixes, so existing
-`.owp` artefacts verify under this verifier without re-issuance.
+Forked from the upstream Onde verifier during the 2026-05-15 Onde→CarveTrace
+migration; the legacy OWP1 file magic was retired in the follow-on
+REBRAND.SHIP no-back-compat pass. The reader accepts CTP1 magic only.
 
 ## Status
 
 Apache 2.0 licensed. Companion to the Java verifier in
 [`carvetrace-verify`](../carvetrace-verify); both implementations conform
-to [`OWP_SPECIFICATION.md`](../carvetrace-verify/OWP_SPECIFICATION.md) and
+to [`CTP_SPECIFICATION.md`](../carvetrace-verify/CTP_SPECIFICATION.md) and
 produce byte-for-byte identical PASS/FAIL outcomes for the cross-impl
 test vectors.
 
@@ -42,7 +41,7 @@ The demo flow:
    or run `python3 -m http.server -d web 8000` for a local preview.
    Deployment instructions: [`DEPLOYMENT.md`](DEPLOYMENT.md).
 3. Drag `demo.ctp` onto the page → green VERIFIED badge.
-4. Modify one byte → red FAILED badge with the OWP §7 attribution unit
+4. Modify one byte → red FAILED badge with the CTP §7 attribution unit
    that caught the tamper.
 
 ## Layout
@@ -52,9 +51,9 @@ proto/                     copy of carvetrace-verify's canonical .proto schemas
 src/
   lib.rs                   crate root, re-exports
   spec (generated)         prost-build output, in OUT_DIR
-  merkle.rs                port of io.carvetrace.verify.MerkleTree (OWP §5.2)
-  frame.rs                 port of io.carvetrace.verify.OwpFileReader (OWP §3, §7 1-6)
-  verifier.rs              port of io.carvetrace.verify.OwpVerifier (OWP §7 7-17)
+  merkle.rs                port of io.carvetrace.verify.MerkleTree (CTP §5.2)
+  frame.rs                 port of io.carvetrace.verify.CtpFileReader (CTP §3, §7 1-6)
+  verifier.rs              port of io.carvetrace.verify.CtpVerifier (CTP §7 7-17)
   canonical.rs             single-party + multi-party preimage canonical form
   anchor.rs                D50 ExternalTimeAnchor codec + (partial) RFC 3161 layer
   report.rs                VerificationReport + builder
@@ -65,7 +64,7 @@ tests/
   multi_party_vectors.rs   D-WASM multi-party signing cross-impl vectors
   conformance/             Node.js conformance harness (D-CC3)
   web/                     Playwright + Node.js browser-side smoke tests
-  fixtures/                cross-impl fixture corpus (kept on .owp extension
+  fixtures/                cross-impl fixture corpus (kept on .ctp extension
                            for byte-identity with the existing harness)
 web/
   index.html               drag-drop UI

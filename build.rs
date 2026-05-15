@@ -1,8 +1,8 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
 //! Generates Rust types from the canonical `.proto` schema at build time. The
-//! schema lives in `proto/` and is copied verbatim from `onde-verify`'s
+//! schema lives in `proto/` and tracks the canonical schema in `carvetrace-verify`'s
 //! `src/main/proto/` so the WASM verifier and the Java verifier compile against
 //! byte-identical message definitions.
 
@@ -18,11 +18,11 @@ fn main() {
     // Generated `.rs` lands under `OUT_DIR` and is `include!`d from `src/lib.rs`.
     config
         .compile_protos(
-            &["proto/onde_witness_proof.proto"],
+            &["proto/ctp_witness_proof.proto"],
             &["proto"],
         )
-        .expect("prost-build should compile onde_witness_proof.proto");
+        .expect("prost-build should compile ctp_witness_proof.proto");
 
-    println!("cargo:rerun-if-changed=proto/onde_witness_proof.proto");
-    println!("cargo:rerun-if-changed=proto/owp_header.proto");
+    println!("cargo:rerun-if-changed=proto/ctp_witness_proof.proto");
+    println!("cargo:rerun-if-changed=proto/ctp_header.proto");
 }

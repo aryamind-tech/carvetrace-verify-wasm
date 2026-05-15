@@ -1,25 +1,25 @@
-// Onde Witness Proof (.owp) — canonical schema.
+// CarveTrace witness proof (.ctp) — canonical schema.
 //
-// This file is the single source of truth for the .owp format. Any
-// implementation that produces a conforming OndeWitnessProof message
-// is compatible with the Onde verifier. Reproduced verbatim from the
-// Onde technical specification, section T30, with the T31 analysis
+// This file is the single source of truth for the .ctp format. Any
+// implementation that produces a conforming CtpWitnessProof message
+// is compatible with the CarveTrace verifier. Reproduced verbatim from the
+// CarveTrace technical specification, section T30, with the T31 analysis
 // extensions applied to ContractProof and ChainProof.
 //
 // Wire-level stability: field numbers are frozen. Add new fields with
 // new numbers; never reuse or renumber existing ones.
 
 syntax = "proto3";
-package onde.witness.v1;
+package carvetrace.witness.v1;
 
-option java_package         = "io.onde.verify.spec";
+option java_package         = "io.carvetrace.verify.spec";
 option java_multiple_files  = true;
-option java_outer_classname = "OndeWitnessProofProto";
+option java_outer_classname = "CtpWitnessProofProto";
 
 // Top-level proof envelope. Field 9 (proof_signature) is an ECDSA P-256
 // signature over the serialised bytes of fields 1-8 in tag order, which
 // is what the verifier reproduces during validation.
-message OndeWitnessProof {
+message CtpWitnessProof {
   uint32             version           = 1;
   int64              generated_at_hlc  = 2;
   ProofSubject       subject           = 3;
@@ -49,8 +49,8 @@ message ProofSubject {
 // cross-producer attestation strength for the events covered. Both
 // are advisory: they enhance interpretability without changing the
 // cryptographic verdict (per T31 framing). Field 6 is additive; the
-// signature scope (OWP §5.3) already covers it because it sits
-// inside OndeWitnessProof fields 1-8.
+// signature scope (CTP §5.3) already covers it because it sits
+// inside CtpWitnessProof fields 1-8.
 message ChainProof {
   repeated bytes          anchors        = 1;  // genesis + snapshot heads + to_hash
   repeated bytes          merkle_paths   = 2;  // O(log N) sibling paths per anchor
@@ -156,7 +156,7 @@ enum CausalAssessment {
 // higher index implies stronger joint testimony. This field is
 // advisory: a low index does not invalidate cryptographic
 // verification. The interpretation lives in
-// `io.onde.verify.analysis.AnalysisInterpreter`.
+// `io.carvetrace.verify.analysis.AnalysisInterpreter`.
 message CorroborationAnalysis {
   int32                       corroboration_index   = 1;
   repeated string             corroborating_producers = 2;

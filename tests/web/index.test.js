@@ -15,7 +15,7 @@
  */
 
 /*
- * Static-asset smoke test for the verify.aryamind.ma evidence-summary panel
+ * Static-asset smoke test for the verify.carvetrace.com evidence-summary panel
  * (D53.4 / 09.17 Phase 4). Validates:
  *
  *  - The HTML file exists and contains the canonical D53.2 section IDs the
@@ -108,8 +108,8 @@ check(
   html.includes("verifier-footer"),
 );
 check(
-  "index.html declares the OWP spec version in footer",
-  html.includes("OWP_SPEC v1.1.2"),
+  "index.html declares the CTP spec version in footer",
+  html.includes("CTP_SPEC v1.1.2"),
 );
 
 // main.js: print handler wired to window.print.
@@ -167,20 +167,20 @@ for (const id of requiredCtaIds) {
 // 07.03 Phase 7 — both bundled samples (valid + tampered) must be present
 // so the page never sends a visitor to a 404.
 check(
-  "web/sample-payments.owp present",
-  fs.existsSync(path.join(webDir, "sample-payments.owp")),
+  "web/sample-payments.ctp present",
+  fs.existsSync(path.join(webDir, "sample-payments.ctp")),
 );
 check(
-  "web/sample-payments-tampered.owp present",
-  fs.existsSync(path.join(webDir, "sample-payments-tampered.owp")),
+  "web/sample-payments-tampered.ctp present",
+  fs.existsSync(path.join(webDir, "sample-payments-tampered.ctp")),
 );
 check(
   "index.html links the valid sample",
-  /href="\.\/sample-payments\.owp"/.test(html),
+  /href="\.\/sample-payments\.ctp"/.test(html),
 );
 check(
   "index.html links the tampered sample",
-  /href="\.\/sample-payments-tampered\.owp"/.test(html),
+  /href="\.\/sample-payments-tampered\.ctp"/.test(html),
 );
 
 if (failures > 0) {

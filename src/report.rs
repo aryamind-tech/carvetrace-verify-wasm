@@ -49,7 +49,7 @@ impl CheckStatus {
     }
 }
 
-/// Pinpointed first failure: which check failed, why, and at which OWP §7
+/// Pinpointed first failure: which check failed, why, and at which CTP §7
 /// attribution unit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
@@ -201,7 +201,7 @@ impl Builder {
         self
     }
 
-    pub fn from_proof(&mut self, proof: &crate::spec::OndeWitnessProof) -> &mut Self {
+    pub fn from_proof(&mut self, proof: &crate::spec::CtpWitnessProof) -> &mut Self {
         if let Some(s) = &proof.subject {
             self.subject = SubjectSummary {
                 log: s.log.clone(),

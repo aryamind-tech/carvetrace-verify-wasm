@@ -1,15 +1,15 @@
-// CBOR file header for .owp files.
+// CBOR file header for .ctp files.
 //
-// The on-disk .owp layout is:
+// The on-disk .ctp layout is:
 //
-//   [magic 4 bytes "OWP1"] [cbor_header] [protobuf payload]
+//   [magic 4 bytes "CTP1"] [cbor_header] [protobuf payload]
 //
 // The CBOR header carries the small amount of metadata that needs to
 // be readable without a Protobuf runtime: format version, payload
 // length, payload hash, and optional content-encoding hints. CBOR is
 // used (rather than embedding the metadata in the Protobuf payload)
 // so that minimal verifiers — and tools like `file(1)` — can sniff a
-// .owp without first deserialising the full proof.
+// .ctp without first deserialising the full proof.
 //
 // This .proto file documents the canonical CBOR field set so that
 // witness producers and verifiers agree on the keys. CBOR encoders
@@ -21,20 +21,20 @@
 //   "len" uint    length of the protobuf payload in bytes
 //   "alg" tstr   payload hash algorithm, e.g. "SHA256"
 //   "h"   bstr   hash of the protobuf payload under "alg"
-//   "ct"  tstr   payload content-type, fixed "application/onde.witness.v1"
+//   "ct"  tstr   payload content-type, fixed "application/carvetrace.witness.v1"
 //   "enc" tstr   optional encoding, "identity" or "zstd"
 //
 // We declare the header as a Protobuf message for documentation and
 // tooling convenience; the wire format on disk is CBOR, not Protobuf.
 
 syntax = "proto3";
-package onde.witness.v1;
+package carvetrace.witness.v1;
 
-option java_package         = "io.onde.verify.spec";
+option java_package         = "io.carvetrace.verify.spec";
 option java_multiple_files  = true;
-option java_outer_classname = "OwpHeaderProto";
+option java_outer_classname = "CtpHeaderProto";
 
-message OwpHeader {
+message CtpHeader {
   uint32 v   = 1;
   uint64 len = 2;
   string alg = 3;

@@ -1,30 +1,23 @@
 // Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
-//! Frame parser for the on-disk `.ctp` / `.owp` layout (`OWP_SPECIFICATION.md`
+//! Frame parser for the on-disk `.ctp` layout (`CTP_SPECIFICATION.md`
 //! §3) and the non-cryptographic checks of §7 steps 1–6 (magic, CBOR header
 //! decode, header field validation, file-length check, payload SHA-256 check,
 //! payload Protobuf decode).
 //!
-//! Mirrors `io.carvetrace.verify.OwpFileReader` (Java) byte-for-byte. The
+//! Mirrors `io.carvetrace.verify.CtpFileReader` (Java) byte-for-byte. The
 //! cryptographic checks (§7 steps 7–17) live in [`crate::verifier`].
 
 use prost::Message;
 use sha2::{Digest, Sha256};
 
-use crate::spec::OndeWitnessProof;
+use crate::spec::CtpWitnessProof;
 
-/// Magic prefix per OWP §3.1 — ASCII bytes "OWP1". v0.1.x writers emit this
-/// magic and the cross-impl harness fixture corpus stays on OWP1 so byte-
-/// identity is preserved by construction.
-pub const MAGIC: [u8; 4] = *b"OWP1";
-
-/// Additional magic accepted by the reader for forward-compat with brand-
-/// aligned files written by future versions. ASCII bytes "CTP1". Mirrors the
-/// Java verifier's `OwpFileReader.MAGIC_CTP1` (added in carvetrace-verify
-/// v0.1.2). Writers continue to emit [`MAGIC`]; the reader tolerates either
-/// prefix.
-pub const MAGIC_CTP1: [u8; 4] = *b"CTP1";
+/// Magic prefix per CTP §3.1 — ASCII bytes "CTP1". This is the only magic
+/// the reader accepts; CTP1 acceptance was dropped during the
+/// CARVETRACE.REBRAND.SHIP no-back-compat pass (2026-05-15).
+pub const MAGIC: [u8; 4] = *b"CTP1";
 
 /// Header schema version this implementation accepts.
 pub const SUPPORTED_HEADER_VERSION: u32 = 1;
@@ -33,14 +26,14 @@ pub const SUPPORTED_HEADER_VERSION: u32 = 1;
 pub const EXPECTED_ALGORITHM: &str = "SHA256";
 
 /// Content-type identifier the spec freezes for v1.
-pub const EXPECTED_CONTENT_TYPE: &str = "application/onde.witness.v1";
+pub const EXPECTED_CONTENT_TYPE: &str = "application/carvetrace.witness.v1";
 
 /// Default value of `header.enc` when absent.
 pub const DEFAULT_ENCODING: &str = "identity";
 
-/// Parsed view of an `.owp` file, suitable for input to [`crate::verifier::verify`].
+/// Parsed view of an `.ctp` file, suitable for input to [`crate::verifier::verify`].
 #[derive(Debug)]
-pub struct OwpFile {
+pub struct CtpFile {
     pub header_version: u32,
     pub payload_length: u64,
     pub hash_algorithm: String,
@@ -48,19 +41,19 @@ pub struct OwpFile {
     pub content_type: String,
     pub encoding: String,
     pub payload_bytes: Vec<u8>,
-    pub proof: OndeWitnessProof,
+    pub proof: CtpWitnessProof,
 }
 
-/// Frame-level failure with the OWP §7 attribution unit ("file", "header",
+/// Frame-level failure with the CTP §7 attribution unit ("file", "header",
 /// "header.h", "v", "len", "alg", "ct", "enc", "protobuf"). Every variant
 /// preserves the attribution so the JS UI can render it next to the failure
 /// message.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
-pub enum OwpParseError {
+pub enum CtpParseError {
     #[error("[file] file shorter than 4-byte magic prefix")]
     TooShort,
 
-    #[error("[file] bad magic — not a .ctp/.owp file (expected OWP1 or CTP1)")]
+    #[error("[file] bad magic — not a .ctp file (expected CTP1)")]
     BadMagic,
 
     #[error("[header] {0}")]
@@ -102,34 +95,34 @@ pub enum OwpParseError {
     MalformedPayload(String),
 }
 
-impl OwpParseError {
-    /// Return the OWP §7 attribution string so the CLI / JS UI can render
+impl CtpParseError {
+    /// Return the CTP §7 attribution string so the CLI / JS UI can render
     /// `attribution: <unit>` next to the failure reason.
     pub fn attribution(&self) -> &str {
         match self {
-            OwpParseError::TooShort | OwpParseError::BadMagic | OwpParseError::LengthMismatch { .. } => "file",
-            OwpParseError::MalformedHeader(_) | OwpParseError::HeaderNotMap => "header",
-            OwpParseError::MissingKey { key } | OwpParseError::WrongType { key, .. } => key.as_str(),
-            OwpParseError::UnsupportedHeaderVersion(_) => "v",
-            OwpParseError::UnsupportedAlgorithm(_) => "alg",
-            OwpParseError::UnsupportedContentType(_) => "ct",
-            OwpParseError::UnsupportedEncoding(_) => "enc",
-            OwpParseError::BadHashLength(_) => "h",
-            OwpParseError::PayloadHashMismatch => "header.h",
-            OwpParseError::MalformedPayload(_) => "protobuf",
+            CtpParseError::TooShort | CtpParseError::BadMagic | CtpParseError::LengthMismatch { .. } => "file",
+            CtpParseError::MalformedHeader(_) | CtpParseError::HeaderNotMap => "header",
+            CtpParseError::MissingKey { key } | CtpParseError::WrongType { key, .. } => key.as_str(),
+            CtpParseError::UnsupportedHeaderVersion(_) => "v",
+            CtpParseError::UnsupportedAlgorithm(_) => "alg",
+            CtpParseError::UnsupportedContentType(_) => "ct",
+            CtpParseError::UnsupportedEncoding(_) => "enc",
+            CtpParseError::BadHashLength(_) => "h",
+            CtpParseError::PayloadHashMismatch => "header.h",
+            CtpParseError::MalformedPayload(_) => "protobuf",
         }
     }
 }
 
-/// Parse the on-disk byte sequence into a structured [`OwpFile`]. Performs
-/// non-cryptographic validation (OWP §7 steps 1–6); cryptographic verification
+/// Parse the on-disk byte sequence into a structured [`CtpFile`]. Performs
+/// non-cryptographic validation (CTP §7 steps 1–6); cryptographic verification
 /// happens in [`crate::verifier::verify`].
-pub fn parse(bytes: &[u8]) -> Result<OwpFile, OwpParseError> {
+pub fn parse(bytes: &[u8]) -> Result<CtpFile, CtpParseError> {
     if bytes.len() < MAGIC.len() {
-        return Err(OwpParseError::TooShort);
+        return Err(CtpParseError::TooShort);
     }
-    if bytes[..MAGIC.len()] != MAGIC && bytes[..MAGIC.len()] != MAGIC_CTP1 {
-        return Err(OwpParseError::BadMagic);
+    if bytes[..MAGIC.len()] != MAGIC {
+        return Err(CtpParseError::BadMagic);
     }
 
     // Streaming-decode exactly one CBOR data item starting at MAGIC.len().
@@ -139,13 +132,13 @@ pub fn parse(bytes: &[u8]) -> Result<OwpFile, OwpParseError> {
     let header_region = &bytes[MAGIC.len()..];
     let mut reader = CountingReader::new(header_region);
     let header_value: ciborium::Value = ciborium::de::from_reader(&mut reader)
-        .map_err(|e| OwpParseError::MalformedHeader(e.to_string()))?;
+        .map_err(|e| CtpParseError::MalformedHeader(e.to_string()))?;
     let cbor_consumed = reader.consumed();
     let cbor_end = MAGIC.len() + cbor_consumed;
 
     let header_map = match header_value {
         ciborium::Value::Map(m) => m,
-        _ => return Err(OwpParseError::HeaderNotMap),
+        _ => return Err(CtpParseError::HeaderNotMap),
     };
 
     let v = take_uint(&header_map, "v")?;
@@ -159,24 +152,24 @@ pub fn parse(bytes: &[u8]) -> Result<OwpFile, OwpParseError> {
     };
 
     if v as u32 != SUPPORTED_HEADER_VERSION {
-        return Err(OwpParseError::UnsupportedHeaderVersion(v as u32));
+        return Err(CtpParseError::UnsupportedHeaderVersion(v as u32));
     }
     if alg != EXPECTED_ALGORITHM {
-        return Err(OwpParseError::UnsupportedAlgorithm(alg));
+        return Err(CtpParseError::UnsupportedAlgorithm(alg));
     }
     if ct != EXPECTED_CONTENT_TYPE {
-        return Err(OwpParseError::UnsupportedContentType(ct));
+        return Err(CtpParseError::UnsupportedContentType(ct));
     }
     if enc != DEFAULT_ENCODING {
-        return Err(OwpParseError::UnsupportedEncoding(enc));
+        return Err(CtpParseError::UnsupportedEncoding(enc));
     }
     if h.len() != 32 {
-        return Err(OwpParseError::BadHashLength(h.len()));
+        return Err(CtpParseError::BadHashLength(h.len()));
     }
 
     let actual_trailing = (bytes.len() - cbor_end) as u64;
     if actual_trailing != len {
-        return Err(OwpParseError::LengthMismatch {
+        return Err(CtpParseError::LengthMismatch {
             declared: len,
             actual: actual_trailing,
         });
@@ -185,16 +178,16 @@ pub fn parse(bytes: &[u8]) -> Result<OwpFile, OwpParseError> {
     let payload = &bytes[cbor_end..cbor_end + len as usize];
     let computed_hash = sha256(payload);
     if computed_hash[..] != h[..] {
-        return Err(OwpParseError::PayloadHashMismatch);
+        return Err(CtpParseError::PayloadHashMismatch);
     }
 
-    let proof = OndeWitnessProof::decode(payload)
-        .map_err(|e| OwpParseError::MalformedPayload(e.to_string()))?;
+    let proof = CtpWitnessProof::decode(payload)
+        .map_err(|e| CtpParseError::MalformedPayload(e.to_string()))?;
 
     let mut payload_hash = [0u8; 32];
     payload_hash.copy_from_slice(&h);
 
-    Ok(OwpFile {
+    Ok(CtpFile {
         header_version: v as u32,
         payload_length: len,
         hash_algorithm: alg,
@@ -223,13 +216,13 @@ fn find<'a>(
     })
 }
 
-fn take_uint(map: &[(ciborium::Value, ciborium::Value)], key: &str) -> Result<u64, OwpParseError> {
-    let value = find(map, key).ok_or(OwpParseError::MissingKey { key: key.to_string() })?;
+fn take_uint(map: &[(ciborium::Value, ciborium::Value)], key: &str) -> Result<u64, CtpParseError> {
+    let value = find(map, key).ok_or(CtpParseError::MissingKey { key: key.to_string() })?;
     match value {
         ciborium::Value::Integer(i) => {
             let n: i128 = (*i).into();
             if n < 0 {
-                Err(OwpParseError::WrongType {
+                Err(CtpParseError::WrongType {
                     key: key.to_string(),
                     reason: "expected unsigned int, got signed".to_string(),
                 })
@@ -237,7 +230,7 @@ fn take_uint(map: &[(ciborium::Value, ciborium::Value)], key: &str) -> Result<u6
                 Ok(n as u64)
             }
         }
-        _ => Err(OwpParseError::WrongType {
+        _ => Err(CtpParseError::WrongType {
             key: key.to_string(),
             reason: "not an integer".to_string(),
         }),
@@ -247,15 +240,15 @@ fn take_uint(map: &[(ciborium::Value, ciborium::Value)], key: &str) -> Result<u6
 fn take_string(
     map: &[(ciborium::Value, ciborium::Value)],
     key: &str,
-) -> Result<String, OwpParseError> {
-    let value = find(map, key).ok_or(OwpParseError::MissingKey { key: key.to_string() })?;
+) -> Result<String, CtpParseError> {
+    let value = find(map, key).ok_or(CtpParseError::MissingKey { key: key.to_string() })?;
     value_to_string(value, key)
 }
 
-fn value_to_string(value: &ciborium::Value, key: &str) -> Result<String, OwpParseError> {
+fn value_to_string(value: &ciborium::Value, key: &str) -> Result<String, CtpParseError> {
     match value {
         ciborium::Value::Text(s) => Ok(s.clone()),
-        _ => Err(OwpParseError::WrongType {
+        _ => Err(CtpParseError::WrongType {
             key: key.to_string(),
             reason: "not a text string".to_string(),
         }),
@@ -265,11 +258,11 @@ fn value_to_string(value: &ciborium::Value, key: &str) -> Result<String, OwpPars
 fn take_bytes(
     map: &[(ciborium::Value, ciborium::Value)],
     key: &str,
-) -> Result<Vec<u8>, OwpParseError> {
-    let value = find(map, key).ok_or(OwpParseError::MissingKey { key: key.to_string() })?;
+) -> Result<Vec<u8>, CtpParseError> {
+    let value = find(map, key).ok_or(CtpParseError::MissingKey { key: key.to_string() })?;
     match value {
         ciborium::Value::Bytes(b) => Ok(b.clone()),
-        _ => Err(OwpParseError::WrongType {
+        _ => Err(CtpParseError::WrongType {
             key: key.to_string(),
             reason: "not a byte string".to_string(),
         }),
@@ -310,25 +303,19 @@ mod tests {
 
     #[test]
     fn bad_magic_rejected() {
-        let bytes = b"NOTOWP1stuff".to_vec();
-        assert_eq!(parse(&bytes).unwrap_err(), OwpParseError::BadMagic);
+        let bytes = b"NOTCTP1stuff".to_vec();
+        assert_eq!(parse(&bytes).unwrap_err(), CtpParseError::BadMagic);
+    }
+
+    #[test]
+    fn legacy_owp1_magic_rejected() {
+        // Post-REBRAND.SHIP no-back-compat pass: CTP1 must be rejected.
+        let bytes = b"CTP1\xff\xff".to_vec();
+        assert_eq!(parse(&bytes).unwrap_err(), CtpParseError::BadMagic);
     }
 
     #[test]
     fn truncated_rejected() {
-        assert_eq!(parse(b"OW").unwrap_err(), OwpParseError::TooShort);
-    }
-
-    #[test]
-    fn ctp1_magic_passes_magic_check() {
-        // The parser must accept CTP1 magic byte-for-byte alongside OWP1.
-        // A garbled CBOR header after the magic is fine here; the test asserts
-        // the magic byte alone does not trigger BadMagic.
-        let bytes = b"CTP1\xff\xff".to_vec();
-        let err = parse(&bytes).unwrap_err();
-        assert!(
-            !matches!(err, OwpParseError::BadMagic),
-            "CTP1 magic must not trigger BadMagic; got {err:?}",
-        );
+        assert_eq!(parse(b"CT").unwrap_err(), CtpParseError::TooShort);
     }
 }

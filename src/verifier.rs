@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
-//! Cryptographic verification — port of `io.carvetrace.verify.OwpVerifier` (Java).
-//! Implements OWP §7 steps 7–17 against a parsed [`OwpFile`]. Frame-level
+//! Cryptographic verification — port of `io.carvetrace.verify.CtpVerifier` (Java).
+//! Implements CTP §7 steps 7–17 against a parsed [`CtpFile`]. Frame-level
 //! parsing happens upstream in [`crate::frame`].
 
 use ecdsa::signature::Verifier as _;
@@ -11,15 +11,15 @@ use p256::pkcs8::DecodePublicKey;
 use prost::Message;
 use sha2::{Digest, Sha256};
 
-use crate::frame::OwpFile;
+use crate::frame::CtpFile;
 use crate::merkle;
 use crate::report::VerificationReport;
-use crate::spec::OndeWitnessProof;
+use crate::spec::CtpWitnessProof;
 
 const ALGO: &str = "SHA256";
 const SHA256_LEN: usize = 32;
 
-/// Verify the cryptographic content of an already-parsed `.owp` file. The
+/// Verify the cryptographic content of an already-parsed `.ctp` file. The
 /// returned report carries per-check status, attribution for the first
 /// failure, and the subject echo for transcript rendering.
 ///
@@ -27,7 +27,7 @@ const SHA256_LEN: usize = 32;
 /// report's `failure` field. Internal parse / decode errors that should not
 /// happen on a [`crate::frame::parse`] result fall through as
 /// `VerificationResult::Error`.
-pub fn verify(file: &OwpFile) -> VerificationReport {
+pub fn verify(file: &CtpFile) -> VerificationReport {
     let proof = &file.proof;
     let mut rb = VerificationReport::builder();
     rb.from_proof(proof);
@@ -38,7 +38,7 @@ pub fn verify(file: &OwpFile) -> VerificationReport {
         return rb.build_as_error(
             "version",
             format!("unsupported major version: {version_major} (verifier supports 1)"),
-            "OndeWitnessProof.version",
+            "CtpWitnessProof.version",
         );
     }
 
@@ -188,7 +188,7 @@ pub fn verify(file: &OwpFile) -> VerificationReport {
 
     // §7 step 13 — Merkle path reconstruction.
     //
-    // Two encoding shapes per OWP §5.2 + D43.8 (multi-segment leaf-prefix):
+    // Two encoding shapes per CTP §5.2 + D43.8 (multi-segment leaf-prefix):
     //   - Empty path: SKIP reconstruction (single-segment full-audit base case
     //     per SPEC_DECISIONS.md D26 / D43.5; signature binding is sufficient).
     //   - Non-empty path: [32-byte leaf hash][33-byte sibling step]*. Parse the
@@ -196,7 +196,7 @@ pub fn verify(file: &OwpFile) -> VerificationReport {
     //     anchors[i] (= segment_root for the segment whose boundary event the
     //     leaf names, per D43.2 R3).
     //
-    // Mirrors `OwpVerifier.java` post-D43.8 (OWP_SPECIFICATION v1.0.2).
+    // Mirrors `CtpVerifier.java` post-D43.8 (CTP_SPECIFICATION v1.0.2).
     let mut inclusion_ok = true;
     for i in 1..chain.anchors.len() {
         let path = &chain.merkle_paths[i - 1];
@@ -263,7 +263,7 @@ pub fn verify(file: &OwpFile) -> VerificationReport {
     // §7 step 16 — verify the ECDSA signature over canonical fields 1–8.
     // Reconstruct the unsigned protobuf bytes by clearing field 9 and
     // re-encoding (ascending tag order is Protobuf's default).
-    let unsigned = OndeWitnessProof {
+    let unsigned = CtpWitnessProof {
         proof_signature: Vec::new(),
         ..proof.clone()
     };
@@ -272,7 +272,7 @@ pub fn verify(file: &OwpFile) -> VerificationReport {
         rb.fail(
             "signature",
             "failed to re-serialise unsigned proof for signature check",
-            "OndeWitnessProof",
+            "CtpWitnessProof",
         );
         return rb.build();
     }
@@ -283,7 +283,7 @@ pub fn verify(file: &OwpFile) -> VerificationReport {
             rb.fail(
                 "signature",
                 "proof_signature is not a valid DER ECDSA signature",
-                "OndeWitnessProof.proof_signature",
+                "CtpWitnessProof.proof_signature",
             );
             return rb.build();
         }
@@ -293,7 +293,7 @@ pub fn verify(file: &OwpFile) -> VerificationReport {
         rb.fail(
             "signature",
             "ECDSA P-256 signature does not verify under the producer's public key",
-            "OndeWitnessProof.proof_signature",
+            "CtpWitnessProof.proof_signature",
         );
         return rb.build();
     }

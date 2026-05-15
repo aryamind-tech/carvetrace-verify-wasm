@@ -34,7 +34,7 @@
  *   1. CARVETRACE_FIXTURES_DIR env var (if set and exists) — full corpus available.
  *   2. ../../carvetrace-verify-python/tests/corpus/ — local sibling checkout.
  *   3. tests/web/fixtures/ — minimal in-repo fallback (currently the same
- *      sample-payments.owp the static site bundles, plus the tampered copy).
+ *      sample-payments.ctp the static site bundles, plus the tampered copy).
  *
  * Exit code 0 = canary green; non-zero = at least one verdict / attribution
  * disagreement, which BLOCKS the deploy.
@@ -89,30 +89,30 @@ const FIXTURES_DIR = resolveFixturesDir();
 // Pick a small but axis-covering subset. The strings here are basenames the
 // canary will look up under FIXTURES_DIR/{valid,tampered}/. If the corpus
 // resolver landed on the in-repo fallback (tests/web/fixtures/), the canary
-// expects sample-payments.owp + sample-payments-tampered.owp to live at the
+// expects sample-payments.ctp + sample-payments-tampered.ctp to live at the
 // FIXTURES_DIR root.
 const CANARY_FIXTURES = [
   // Valid baselines.
-  { rel: "valid/V01-vector-a-genesis-single-leaf.owp", expected: "PASS" },
-  { rel: "valid/V02-sample-payments-static-site-demo.owp", expected: "PASS" },
-  { rel: "valid/V07-multi-segment-2.owp", expected: "PASS" },
+  { rel: "valid/V01-vector-a-genesis-single-leaf.ctp", expected: "PASS" },
+  { rel: "valid/V02-sample-payments-static-site-demo.ctp", expected: "PASS" },
+  { rel: "valid/V07-multi-segment-2.ctp", expected: "PASS" },
   // File-format tampering — magic bytes.
-  { rel: "tampered/T01-bad-magic.owp", expected: "FAIL", axis: "file_format" },
+  { rel: "tampered/T01-bad-magic.ctp", expected: "FAIL", axis: "file_format" },
   // Payload tampering — header.h hash mismatch.
   {
-    rel: "tampered/T06-payload-byte-flip.owp",
+    rel: "tampered/T06-payload-byte-flip.ctp",
     expected: "FAIL",
     axis: "file_format",
   },
   // Signature tampering — last byte flip on signature.
   {
-    rel: "tampered/T07-signature-last-byte-flip.owp",
+    rel: "tampered/T07-signature-last-byte-flip.ctp",
     expected: "FAIL",
     axis: "signature",
   },
   // Producer fingerprint mismatch.
   {
-    rel: "tampered/T09-fingerprint-string-mismatch.owp",
+    rel: "tampered/T09-fingerprint-string-mismatch.ctp",
     expected: "FAIL",
     axis: "producer_identity",
   },
@@ -122,9 +122,9 @@ const CANARY_FIXTURES = [
 // bundled samples. This keeps the canary runnable in environments where
 // carvetrace-verify-python is not checked out alongside.
 const FALLBACK_FIXTURES = [
-  { rel: "sample-payments.owp", expected: "PASS" },
+  { rel: "sample-payments.ctp", expected: "PASS" },
   {
-    rel: "sample-payments-tampered.owp",
+    rel: "sample-payments-tampered.ctp",
     expected: "FAIL",
     axis: "file_format",
   },

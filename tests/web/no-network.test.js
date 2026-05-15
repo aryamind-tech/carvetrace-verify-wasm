@@ -48,7 +48,7 @@ const MIME = {
   ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".wasm": "application/wasm",
-  ".owp": "application/octet-stream",
+  ".ctp": "application/octet-stream",
   ".json": "application/json",
   ".ico": "image/x-icon",
   ".svg": "image/svg+xml",
@@ -143,7 +143,7 @@ async function main() {
   //    fixture and trigger verification. This is the realistic worst-case
   //    for accidental outbound calls (e.g. someone adds an analytics ping
   //    on verdict).
-  const sampleFile = path.join(WEB_DIR, "sample-payments.owp");
+  const sampleFile = path.join(WEB_DIR, "sample-payments.ctp");
   if (fs.existsSync(sampleFile)) {
     const picker = await page.$("#picker");
     if (picker) {

@@ -17,7 +17,7 @@ use carvetrace_verify_wasm::anchor::{
 };
 
 fn fixture_path() -> PathBuf {
-    if let Ok(env) = std::env::var("ONDE_VERIFY_PYTHON") {
+    if let Ok(env) = std::env::var("CARVETRACE_VERIFY_PYTHON") {
         let mut p = PathBuf::from(env);
         p.push("tests/fixtures/anchor-vectors.json");
         return p;
@@ -32,7 +32,7 @@ fn load_fixture() -> serde_json::Value {
     let path = fixture_path();
     let bytes = fs::read(&path).unwrap_or_else(|e| {
         panic!(
-            "missing fixture at {} (set ONDE_VERIFY_PYTHON to override): {e}",
+            "missing fixture at {} (set CARVETRACE_VERIFY_PYTHON to override): {e}",
             path.display()
         )
     });

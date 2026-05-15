@@ -7,11 +7,11 @@ no human review gates).
 
 ### Fixture corpus location
 
-Found in `/home/othman/projects/onde-verify-python/tests/corpus/`, NOT
+Found in `/home/othman/projects/carvetrace-verify-python/tests/corpus/`, NOT
 `tests/fixtures/` as the prompt's draft wrapper assumed. Layout:
 
-- `corpus/valid/`     — 9 `.owp` files (`V01..V09`)
-- `corpus/tampered/`  — 19 `.owp` files (`T01..T20`, no `T10`)
+- `corpus/valid/`     — 9 `.ctp` files (`V01..V09`)
+- `corpus/tampered/`  — 19 `.ctp` files (`T01..T20`, no `T10`)
 - `corpus/expected.json` — single canonical expected-result dictionary keyed by basename
 - `corpus/cross_impl_report.json` — last-run Java↔Python harness output (28/28 full agreement)
 
@@ -22,13 +22,13 @@ test vectors used by `test_canonical_preimage.py`).
 
 ```json
 {
-  "T06-payload-byte-flip.owp": {
+  "T06-payload-byte-flip.ctp": {
     "verdict": "FAIL",                             // "PASS" or "FAIL"
     "first_failure_step": "05_PAYLOAD_HASH",       // Python-side 16-step ID, OR null on PASS
     "attribution": "header.h",                     // field locator, or null on PASS
     "description": "..."                           // human prose only
   },
-  "V01-vector-a-genesis-single-leaf.owp": {
+  "V01-vector-a-genesis-single-leaf.ctp": {
     "verdict": "PASS",
     "first_failure_step": null,
     "attribution": null,
@@ -82,11 +82,11 @@ corpus. The new conformance wrapper is additive, NOT a replacement.
 ### Existing CI workflows
 
 - `onde/.github/workflows/ci.yml`           — meta-repo CI
-- `onde-verify/.github/workflows/ci.yml`    — Java verifier unit tests
-- `onde-verify/.github/workflows/release.yml` — Maven Central release
-- `onde-verify-python/.github/workflows/cross-impl-harness.yml`
+- `carvetrace-verify/.github/workflows/ci.yml`    — Java verifier unit tests
+- `carvetrace-verify/.github/workflows/release.yml` — Maven Central release
+- `carvetrace-verify-python/.github/workflows/cross-impl-harness.yml`
   — runs Python unit tests + corpus harness + Java↔Python cross-impl
-- `onde-verify-wasm/.github/workflows/deploy-verify-site.yml`
+- `carvetrace-verify-wasm/.github/workflows/deploy-verify-site.yml`
   — Cloudflare Pages deploy
 
 ### Toolchain availability
@@ -99,19 +99,19 @@ corpus. The new conformance wrapper is additive, NOT a replacement.
 ## Architectural decisions (logged to onde meta SPEC_DECISIONS.md)
 
 D-CC1 — three-way conformance (Java + Python + WASM) on shared 28-file corpus.
-D-CC2 — corpus stays in onde-verify-python; consumers resolve via env var.
+D-CC2 — corpus stays in carvetrace-verify-python; consumers resolve via env var.
 D-CC3 — WASM runs via Node.js target (not browser).
-D-CC4 — onde-verify README declares the byte-identical guarantee.
+D-CC4 — carvetrace-verify README declares the byte-identical guarantee.
 
 ## Phase 4 CI workflow — placement decision
 
 Per pragmatic guidance: write the YAML, do not run it. Placed in
-`onde-verify-wasm/.github/workflows/wasm-conformance.yml` (additive,
+`carvetrace-verify-wasm/.github/workflows/wasm-conformance.yml` (additive,
 job runs alongside the existing Cloudflare deploy). The existing
-Java↔Python harness in `onde-verify-python/.github/workflows/cross-impl-harness.yml`
+Java↔Python harness in `carvetrace-verify-python/.github/workflows/cross-impl-harness.yml`
 is left in place — the additive approach minimises blast radius on
 the working setup. The new wasm workflow checks out
-`onde-verify-python` for fixtures.
+`carvetrace-verify-python` for fixtures.
 
 A separate "three-way agreement" tracker workflow in the onde meta-repo
 would require cross-repo workflow_run triggers; deferred as
@@ -149,7 +149,7 @@ First run of `node tests/conformance/conformance.js` produced 25/28 passes:
 Disagreement attribution: `merkle_inclusion / ChainProof.merkle_paths[0]`.
 
 Root cause: WASM verifier `src/verifier.rs:199` seeded the Merkle walk
-with `chain.anchors[i-1]`. Per OWP §5.2 + D43.8 (OWP_SPECIFICATION
+with `chain.anchors[i-1]`. Per CTP §5.2 + D43.8 (CTP_SPECIFICATION
 v1.0.2), a non-empty `merkle_paths[i-1]` carries its own 32-byte leaf
 prefix followed by the 33-byte sibling steps. The Java verifier
 (`OwpVerifier.java:200..266`) parses the leaf prefix; the WASM
@@ -181,7 +181,7 @@ with the Java↔Python harness's `expected.json` on every fixture.
 
 ---
 
-# Execution notes — prompt 09.17 Phase 4 (D53.4 verify.aryamind.ma upgrade)
+# Execution notes — prompt 09.17 Phase 4 (D53.4 verify.carvetrace.com upgrade)
 
 Author: autonomous run, 2026-05-09 (operator override: skip Phase 8
 push; no human review gates; no Cloudflare Pages deploy — write the
@@ -196,7 +196,7 @@ colour, conservative palette). The panel re-uses the same CSS class
 names (`.verdict`, `.status-pass`, `.hash`, `.attribution`,
 `.verifier-footer`) as the Java `EvidenceSummaryRenderer`'s output so
 the in-browser print-to-PDF result is layout-consistent with
-`onde-verify --summary pdf`.
+`carvetrace-verify --summary pdf`.
 
 ### "Download PDF" button
 
@@ -229,7 +229,7 @@ The WASM verifier's exposed JSON does NOT carry the producer key
 fingerprint or per-anchor hashes at v0.1.0 — `as_simple_map()` in
 `src/report.rs` only emits the `subject` block. The browser panel
 shows what's available and surfaces a hint pointing at
-`onde-verify --summary pdf` for the full forensic-grade summary
+`carvetrace-verify --summary pdf` for the full forensic-grade summary
 (which includes fingerprint + event manifest). Extending the WASM
 JSON to expose fingerprint + anchors is a tracked follow-up; it
 requires a `pkg/` rebuild + wasm-pack distribution change which is
@@ -251,10 +251,10 @@ Manual interactive test recipe (per D53.9):
 
 1. `python3 -m http.server -d web 8080` (or any static server)
 2. Open `http://localhost:8080/`
-3. Click the drop-zone, choose `web/sample-payments.owp`
+3. Click the drop-zone, choose `web/sample-payments.ctp`
 4. Confirm the evidence panel renders with:
    - Verdict banner ("[+] VERIFIED" in green, bordered)
-   - File analyzed: sample-payments.owp + grouped SHA-256
+   - File analyzed: sample-payments.ctp + grouped SHA-256
    - Chain of custody table populated
    - All four cryptographic checks listed PASS
 5. Click "Download PDF" — browser print dialog opens; choose
@@ -273,9 +273,9 @@ discipline match D53.2 + D53.3 + D53.4.
 NOT executed in this run per operator instruction. To deploy:
 
 ```bash
-cd /home/othman/projects/onde-verify-wasm
+cd /home/othman/projects/carvetrace-verify-wasm
 wasm-pack build --release --target web --out-dir pkg -- --features wasm
-# Drag the web/ + pkg/ directories into the verify.aryamind.ma
+# Drag the web/ + pkg/ directories into the verify.carvetrace.com
 # Cloudflare Pages project, OR push to the git remote that the Pages
 # project tracks. The Pages workflow handles the rest.
 ```
@@ -308,7 +308,7 @@ Author: autonomous run, 2026-05-09.
   the chain-hash byte-flip tamper-evidence property.
 - `tests/multi_party_vectors.rs` + `tests/anchor_vectors.rs` —
   integration tests that read the JSON fixtures from the sibling
-  `onde-verify-python` checkout and exercise every vector.
+  `carvetrace-verify-python` checkout and exercise every vector.
   Operator override via `ONDE_VERIFY_PYTHON=/path/to/repo` env var.
 
 ## Reconnaissance findings
@@ -359,8 +359,8 @@ consume them.
 
 ## Cross-impl harness re-run
 
-`python3 /home/othman/projects/onde-verify-python/tools/run_cross_impl.py`
-returned 28/28 full agreement on the corpus `.owp` files (Java +
+`python3 /home/othman/projects/carvetrace-verify-python/tools/run_cross_impl.py`
+returned 28/28 full agreement on the corpus `.ctp` files (Java +
 Python; this harness does not include the WASM leg directly — the
 WASM-side conformance for the multi-party + anchor JSON fixtures
 lives in the new Rust integration tests). No regressions.
@@ -375,7 +375,7 @@ clarification).
 
 ## Findings
 
-`onde-verify-python/findings.md` updated:
+`carvetrace-verify-python/findings.md` updated:
 - F-15 status row: RESOLVED-PARTIAL — F-15-PARTIAL surfaced.
 - F-15 body: status changed from OPEN to RESOLVED-PARTIAL with the
   list of shipped artefacts.
@@ -384,7 +384,7 @@ clarification).
 
 ---
 
-# Execution notes — prompt 07.03 verify.onde.io deploy (CODE ONLY)
+# Execution notes — prompt 07.03 verify.carvetrace.com deploy (CODE ONLY)
 
 Author: autonomous run, 2026-05-09 (operator override: code-only;
 no domain registration, no Cloudflare account work, no DNS, no
@@ -394,10 +394,10 @@ deploy trigger, no `git push`).
 
 - `web/index.html` + `web/main.js` already present (D53.4 evidence
   panel from 09.17 Phase 4). CSS was inline in index.html.
-- `web/sample-payments.owp` present, byte-identical to
-  `onde-verify-python/tests/corpus/valid/V02-sample-payments-static-site-demo.owp`.
+- `web/sample-payments.ctp` present, byte-identical to
+  `carvetrace-verify-python/tests/corpus/valid/V02-sample-payments-static-site-demo.ctp`.
 - `.github/workflows/deploy-verify-site.yml` already present from
-  the 07.01-07.03 attempt — pointed at `verify.aryamind.ma`, missing
+  the 07.01-07.03 attempt — pointed at `verify.carvetrace.com`, missing
   the 500 KB bundle gate, missing the canary, missing the path
   filters required by the prompt.
 - `wasm-pack` 0.14.0 + cargo 1.95.0 installed at `~/.cargo/bin/`.
@@ -411,14 +411,14 @@ deploy trigger, no `git push`).
   serif }` declaration stays inline so the page degrades gracefully
   if the stylesheet fails to load and so the existing
   "declares serif body font" smoke-test assertion stays green.
-- Added `web/sample-payments-tampered.owp` by copying the canonical
+- Added `web/sample-payments-tampered.ctp` by copying the canonical
   T06-payload-byte-flip fixture from
-  `onde-verify-python/tests/corpus/tampered/`. Matches the bundled
+  `carvetrace-verify-python/tests/corpus/tampered/`. Matches the bundled
   valid sample (V02) byte-length — flipping the first byte of the
   protobuf payload yields a `header.h` mismatch, which surfaces in
   the WASM verifier as `file_format` axis FAIL with attribution
   `header.h`. The page links both samples ("valid sample" /
-  "tampered sample") so visitors with no .owp can drive both
+  "tampered sample") so visitors with no .ctp can drive both
   verdict paths.
 - Conversion-CTA block (`<aside class="cta">`) added to `index.html`
   with three anchors: `#cta-spec` -> OWP spec, `#cta-brand` ->
@@ -441,10 +441,10 @@ deploy trigger, no `git push`).
 Replaced the prior `deploy-verify-site.yml` with a 07.03-compliant
 version:
 
-- **Name + project**: `Deploy verify.onde.io` / `projectName:
-  verify-onde-io`. The earlier draft pointed at `verify.aryamind.ma`
+- **Name + project**: `Deploy verify.carvetrace.com` / `projectName:
+  verify-onde-io`. The earlier draft pointed at `verify.carvetrace.com`
   per the parent meta-repo; corrected to match the prompt's
-  `verify.onde.io` target.
+  `verify.carvetrace.com` target.
 - **Triggers**: `push` on `main`/`master` filtered by paths
   (`web/**`, `src/**`, `Cargo.toml`, `Cargo.lock`, `tests/web/**`,
   the workflow file itself), plus `workflow_dispatch`. The prior
@@ -475,29 +475,29 @@ full 28-fixture conformance harness already exists at
 Fixture resolution priority:
 
 1. `ONDE_FIXTURES_DIR` env var (workflow sets it to the sibling
-   `onde-verify-python/tests/corpus`).
-2. `../../../onde-verify-python/tests/corpus/` sibling checkout
+   `carvetrace-verify-python/tests/corpus`).
+2. `../../../carvetrace-verify-python/tests/corpus/` sibling checkout
    (local dev convenience).
-3. In-repo fallback: `web/sample-payments.owp` +
-   `web/sample-payments-tampered.owp`.
+3. In-repo fallback: `web/sample-payments.ctp` +
+   `web/sample-payments-tampered.ctp`.
 
 The fallback keeps the canary runnable even when
-`onde-verify-python` is private or absent (the deploy workflow's
+`carvetrace-verify-python` is private or absent (the deploy workflow's
 `continue-on-error: true` checkout step also relies on this).
 
 Local run output:
 
 ```
-verify.onde.io deploy canary
+verify.carvetrace.com deploy canary
   pkg:      tests/conformance/pkg-node/onde_verify_wasm.js
   fixtures: 7
-  OK   V01-vector-a-genesis-single-leaf.owp               verdict=PASS
-  OK   V02-sample-payments-static-site-demo.owp           verdict=PASS
-  OK   V07-multi-segment-2.owp                            verdict=PASS
-  OK   T01-bad-magic.owp                                  verdict=FAIL axis=file_format
-  OK   T06-payload-byte-flip.owp                          verdict=FAIL axis=file_format
-  OK   T07-signature-last-byte-flip.owp                   verdict=FAIL axis=signature
-  OK   T09-fingerprint-string-mismatch.owp                verdict=FAIL axis=producer_identity
+  OK   V01-vector-a-genesis-single-leaf.ctp               verdict=PASS
+  OK   V02-sample-payments-static-site-demo.ctp           verdict=PASS
+  OK   V07-multi-segment-2.ctp                            verdict=PASS
+  OK   T01-bad-magic.ctp                                  verdict=FAIL axis=file_format
+  OK   T06-payload-byte-flip.ctp                          verdict=FAIL axis=file_format
+  OK   T07-signature-last-byte-flip.ctp                   verdict=FAIL axis=signature
+  OK   T09-fingerprint-string-mismatch.ctp                verdict=FAIL axis=producer_identity
   passed:  7
   TOTAL:   7
 Canary PASSED — deploy may proceed.
@@ -562,14 +562,14 @@ built artefact does not pollute the repo.
 ## SKIPPED — operator manual steps
 
 - **Phase 1** — onde.io domain registration, registrar selection,
-  apex DNS configuration, `verify.onde.io` CNAME setup.
+  apex DNS configuration, `verify.carvetrace.com` CNAME setup.
 - **Cloudflare account/project setup** — sign up for Cloudflare,
   create a Pages project named `verify-onde-io`, generate an API
   token scoped to Pages on that project, capture the account ID.
 - **GitHub secrets** — paste `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID` into the repository's Actions secrets.
 - **Custom domain attach** — once the Pages project is live,
-  attach `verify.onde.io` from the Pages dashboard so TLS
+  attach `verify.carvetrace.com` from the Pages dashboard so TLS
   provisioning kicks off.
 - **Browser devtools verification** — Phase 5 acceptance criterion
   ("zero network requests after page load") is a manual browser
@@ -580,15 +580,15 @@ built artefact does not pollute the repo.
 
 ## Deviations
 
-- The prompt asks for `web/onde-verify-bg.wasm` in the bundle-size
+- The prompt asks for `web/carvetrace-verify-bg.wasm` in the bundle-size
   step (hyphenated). The actual artefact wasm-pack emits is
   `web/pkg/onde_verify_wasm_bg.wasm` (underscored, namespaced). The
   workflow uses the actual filename.
 - The prompt's example workflow checks out a single repo at the
-  default `.` path; this workflow checks out into `onde-verify-wasm/`
+  default `.` path; this workflow checks out into `carvetrace-verify-wasm/`
   to keep the on-disk layout identical to the existing
   `wasm-conformance.yml` job (which assumes a sibling
-  `onde-verify-python/`). All `working-directory:` steps are
+  `carvetrace-verify-python/`). All `working-directory:` steps are
   scoped accordingly.
 - The CSP keeps `connect-src 'self'` (NOT `'none'`) because the
   page must fetch its own WASM bundle. The prompt's `'none'`
