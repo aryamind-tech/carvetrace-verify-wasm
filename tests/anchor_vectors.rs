@@ -1,9 +1,9 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
 //! Cross-impl conformance — D50 ExternalTimeAnchor codec vectors.
 //!
-//! Reads `onde-verify-python/tests/fixtures/anchor-vectors.json` and
+//! Reads `carvetrace-verify-python/tests/fixtures/anchor-vectors.json` and
 //! asserts every vector parses to the documented field values, and
 //! that the verifier surfaces non-PASS for the placeholder TSA tokens
 //! (mirrors Java + Python: both surface `EXTERNAL_TIME_ANCHOR_MALFORMED`).
@@ -12,7 +12,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use onde_verify_wasm::anchor::{
+use carvetrace_verify_wasm::anchor::{
     parse_external_time_anchor_payload, AttributionCode, Rfc3161AnchorVerifier,
 };
 
@@ -24,7 +24,7 @@ fn fixture_path() -> PathBuf {
     }
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("onde-verify-python/tests/fixtures/anchor-vectors.json");
+    p.push("carvetrace-verify-python/tests/fixtures/anchor-vectors.json");
     p
 }
 

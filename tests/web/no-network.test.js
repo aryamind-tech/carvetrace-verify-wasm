@@ -6,7 +6,7 @@
  */
 
 /*
- * verify.aryamind.ma "no outbound network" trust assertion (D-WASM).
+ * verify.carvetrace.com "no outbound network" trust assertion (D-WASM).
  *
  * Customer-facing trust statement on the site is "verification runs
  * entirely in your browser; your file never leaves your device." The
@@ -101,9 +101,9 @@ async function main() {
     process.exit(2);
   }
 
-  if (!fs.existsSync(path.join(WEB_DIR, "pkg", "onde_verify_wasm.js"))) {
+  if (!fs.existsSync(path.join(WEB_DIR, "pkg", "carvetrace_verify_wasm.js"))) {
     console.error(
-      "ERROR: web/pkg/onde_verify_wasm.js is missing. The deploy workflow " +
+      "ERROR: web/pkg/carvetrace_verify_wasm.js is missing. The deploy workflow " +
         "builds the WASM bundle into web/pkg/ before running this test; " +
         "ensure that step ran (wasm-pack build --target web --out-dir web/pkg).",
     );

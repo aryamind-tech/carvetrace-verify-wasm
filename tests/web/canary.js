@@ -15,7 +15,7 @@
  */
 
 /*
- * verify.onde.io deploy canary (07.03 Phase 4).
+ * verify.carvetrace.com deploy canary (07.03 Phase 4).
  *
  * Loads the freshly-built WASM bundle and runs a small, fast subset of the
  * shared cross-impl fixture corpus through it before publishing the static
@@ -26,13 +26,13 @@
  * For the full 28-fixture conformance harness, see
  * tests/conformance/conformance.js (D-CC1..D-CC4 / prompt 09.02.1). This
  * canary is the deploy gate — it is intentionally smaller, both because the
- * deploy workflow does not check out onde-verify-python by default and
+ * deploy workflow does not check out carvetrace-verify-python by default and
  * because the gate's job is "fail fast on regressions," not "prove
  * three-way agreement."
  *
  * Fixture resolution priority:
- *   1. ONDE_FIXTURES_DIR env var (if set and exists) — full corpus available.
- *   2. ../../onde-verify-python/tests/corpus/ — local sibling checkout.
+ *   1. CARVETRACE_FIXTURES_DIR env var (if set and exists) — full corpus available.
+ *   2. ../../carvetrace-verify-python/tests/corpus/ — local sibling checkout.
  *   3. tests/web/fixtures/ — minimal in-repo fallback (currently the same
  *      sample-payments.owp the static site bundles, plus the tampered copy).
  *
@@ -53,7 +53,7 @@ const PKG_PATH = path.resolve(
   "..",
   "conformance",
   "pkg-node",
-  "onde_verify_wasm.js",
+  "carvetrace_verify_wasm.js",
 );
 if (!fs.existsSync(PKG_PATH)) {
   console.error("ERROR: WASM Node.js bundle not found at " + PKG_PATH);
@@ -63,21 +63,21 @@ if (!fs.existsSync(PKG_PATH)) {
   );
   process.exit(2);
 }
-const { verify_owp } = require(PKG_PATH);
+const { verify_ctp } = require(PKG_PATH);
 
 // --------------------------------------------------------------------------
 // 2. Resolve the fixture corpus.
 // --------------------------------------------------------------------------
 
 function resolveFixturesDir() {
-  const fromEnv = process.env.ONDE_FIXTURES_DIR;
+  const fromEnv = process.env.CARVETRACE_FIXTURES_DIR;
   if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
   const sibling = path.resolve(
     __dirname,
     "..",
     "..",
     "..",
-    "onde-verify-python",
+    "carvetrace-verify-python",
     "tests",
     "corpus",
   );
@@ -120,7 +120,7 @@ const CANARY_FIXTURES = [
 
 // In-repo fallback: if the full corpus is not on disk, fall back to the
 // bundled samples. This keeps the canary runnable in environments where
-// onde-verify-python is not checked out alongside.
+// carvetrace-verify-python is not checked out alongside.
 const FALLBACK_FIXTURES = [
   { rel: "sample-payments.owp", expected: "PASS" },
   {
@@ -144,7 +144,7 @@ function runOne(absPath) {
   const bytes = fs.readFileSync(absPath);
   let raw;
   try {
-    raw = verify_owp(new Uint8Array(bytes));
+    raw = verify_ctp(new Uint8Array(bytes));
   } catch (e) {
     return {
       verdict: "FAIL",
@@ -194,7 +194,7 @@ function pickFixtures() {
 
 const fixtures = pickFixtures();
 
-console.log("verify.onde.io deploy canary");
+console.log("verify.carvetrace.com deploy canary");
 console.log("  pkg:      " + path.relative(process.cwd(), PKG_PATH));
 console.log("  fixtures: " + fixtures.length);
 console.log("");

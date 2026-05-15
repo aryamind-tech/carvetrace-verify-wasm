@@ -1,9 +1,9 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 
 //! Cross-impl conformance — D49 multi-party canonical preimage vectors.
 //!
-//! Reads `onde-verify-python/tests/fixtures/multi-party-vectors.json` and
+//! Reads `carvetrace-verify-python/tests/fixtures/multi-party-vectors.json` and
 //! asserts every listed vector's `preimage_hex` and `expected_hash`
 //! match the Rust port. Mirrors the Python conformance test
 //! `tests/test_multi_party_vectors.py` and the Java conformance test
@@ -13,14 +13,14 @@
 //! Locating the fixture: the test resolves the path via the
 //! `ONDE_VERIFY_PYTHON` env var if set (operator override), otherwise
 //! falls back to the sibling-checkout convention used by the rest of
-//! the cross-impl harness (`../onde-verify-python/...`). When the
+//! the cross-impl harness (`../carvetrace-verify-python/...`). When the
 //! fixture is unreachable the test panics with a clear hint instead
 //! of silently passing.
 
 use std::fs;
 use std::path::PathBuf;
 
-use onde_verify_wasm::canonical::{event_hash_multi_party, preimage_multi_party};
+use carvetrace_verify_wasm::canonical::{event_hash_multi_party, preimage_multi_party};
 
 fn fixture_path() -> PathBuf {
     if let Ok(env) = std::env::var("ONDE_VERIFY_PYTHON") {
@@ -30,7 +30,7 @@ fn fixture_path() -> PathBuf {
     }
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("onde-verify-python/tests/fixtures/multi-party-vectors.json");
+    p.push("carvetrace-verify-python/tests/fixtures/multi-party-vectors.json");
     p
 }
 

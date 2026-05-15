@@ -1,12 +1,12 @@
-// Copyright (c) 2026 The Onde Authors.
+// Copyright (c) 2026 Aryamind SARL.
 // Licensed under the Apache License, Version 2.0.
 //
 // WASM verifier conformance harness against the shared cross-impl fixture
-// corpus (28 fixtures: 9 valid + 19 tampered) hosted in onde-verify-python.
+// corpus (28 fixtures: 9 valid + 19 tampered) hosted in carvetrace-verify-python.
 // Implements D-CC1 (three-way agreement) + D-CC2 (corpus in
-// onde-verify-python) + D-CC3 (Node.js target).
+// carvetrace-verify-python) + D-CC3 (Node.js target).
 //
-// Per onde-verify-python/tools/run_cross_impl.py the canonical comparison is
+// Per carvetrace-verify-python/tools/run_cross_impl.py the canonical comparison is
 // at AXIS granularity: Python emits 16 fine-grained step IDs that map onto
 // six Java/WASM axis names (file_format, producer_identity,
 // schema_references, chain_integrity, merkle_inclusion, signature). The
@@ -30,21 +30,21 @@ const path = require('path');
 // 1. Locate the WASM module. wasm-pack --target nodejs writes to pkg-node/.
 // --------------------------------------------------------------------------
 
-const PKG_PATH = path.resolve(__dirname, 'pkg-node', 'onde_verify_wasm.js');
+const PKG_PATH = path.resolve(__dirname, 'pkg-node', 'carvetrace_verify_wasm.js');
 if (!fs.existsSync(PKG_PATH)) {
     console.error(`ERROR: WASM Node.js bundle not found at ${PKG_PATH}`);
     console.error('Build it with:  wasm-pack build --target nodejs --out-dir tests/conformance/pkg-node');
     process.exit(2);
 }
-const { verify_owp } = require(PKG_PATH);
+const { verify_ctp } = require(PKG_PATH);
 
 // --------------------------------------------------------------------------
-// 2. Locate the fixture corpus. Default: sibling onde-verify-python/. Allow
-//    ONDE_FIXTURES_DIR override per D-CC2.
+// 2. Locate the fixture corpus. Default: sibling carvetrace-verify-python/. Allow
+//    CARVETRACE_FIXTURES_DIR override per D-CC2.
 // --------------------------------------------------------------------------
 
-const FIXTURES_DIR = process.env.ONDE_FIXTURES_DIR ||
-    path.resolve(__dirname, '../../../onde-verify-python/tests/corpus');
+const FIXTURES_DIR = process.env.CARVETRACE_FIXTURES_DIR ||
+    path.resolve(__dirname, '../../../carvetrace-verify-python/tests/corpus');
 
 const VALID_DIR = path.join(FIXTURES_DIR, 'valid');
 const TAMPERED_DIR = path.join(FIXTURES_DIR, 'tampered');
@@ -52,7 +52,7 @@ const EXPECTED_FILE = path.join(FIXTURES_DIR, 'expected.json');
 
 if (!fs.existsSync(EXPECTED_FILE)) {
     console.error(`ERROR: expected.json not found at ${EXPECTED_FILE}`);
-    console.error('Set ONDE_FIXTURES_DIR to onde-verify-python/tests/corpus');
+    console.error('Set CARVETRACE_FIXTURES_DIR to carvetrace-verify-python/tests/corpus');
     process.exit(2);
 }
 
@@ -60,7 +60,7 @@ const EXPECTED = JSON.parse(fs.readFileSync(EXPECTED_FILE, 'utf-8'));
 
 // --------------------------------------------------------------------------
 // 3. Python step ID -> axis mapping. Mirrors PY_STEP_TO_JAVA_AXIS in
-//    onde-verify-python/tools/run_cross_impl.py — the cross-impl harness's
+//    carvetrace-verify-python/tools/run_cross_impl.py — the cross-impl harness's
 //    canonical translation table. Keep in sync with that file.
 // --------------------------------------------------------------------------
 
@@ -121,7 +121,7 @@ function runWasm(owpPath) {
     const bytes = fs.readFileSync(owpPath);
     let raw;
     try {
-        raw = verify_owp(new Uint8Array(bytes));
+        raw = verify_ctp(new Uint8Array(bytes));
     } catch (e) {
         // The browser bridge wraps parse errors into a synthetic failure
         // record, so this catch is for genuine WASM panics. Surface as
