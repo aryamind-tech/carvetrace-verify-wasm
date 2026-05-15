@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import init, { verify_owp } from "./pkg/onde_verify_wasm.js";
+import init, { verify_ctp } from "./pkg/carvetrace_verify_wasm.js";
 
 const drop = document.getElementById("drop");
 const picker = document.getElementById("picker");
@@ -97,7 +97,7 @@ async function handleFile(file) {
   const fileSha = await sha256Hex(bytes);
   let result;
   try {
-    result = verify_owp(bytes);
+    result = verify_ctp(bytes);
   } catch (e) {
     result = {
       result: "ERROR",
@@ -194,13 +194,13 @@ function renderEvidence(fileName, fileShaHex, r) {
     '<span class="hash">' + groupHex(fileShaHex) + "</span>",
   );
   rowAppendText(headerBody, "Generated (UTC)", new Date().toISOString());
-  rowAppendText(headerBody, "Verifier identity", "onde-verify-wasm (browser)");
+  rowAppendText(headerBody, "Verifier identity", "carvetrace-verify-wasm (browser)");
 
   // Chain of custody. NOTE: the WASM verifier's exposed JSON does not
   // include the producer key fingerprint or the per-anchor hashes at
   // v0.1.0. The browser surface shows what's available; for a complete
   // forensic-grade summary (including fingerprint and event manifest)
-  // run `onde-verify --summary pdf`. This is documented in
+  // run `carvetrace-verify --summary pdf`. This is documented in
   // EXECUTION_NOTES.md and is a tracked v0.2.0 follow-up.
   custodyBody.innerHTML = "";
   const subject = r.subject || {};
@@ -230,7 +230,7 @@ function renderEvidence(fileName, fileShaHex, r) {
   rowAppendText(
     custodyBody,
     "Producer key fingerprint",
-    "(not exposed by browser verifier; run onde-verify --summary pdf for full evidence)",
+    "(not exposed by browser verifier; run carvetrace-verify --summary pdf for full evidence)",
   );
 
   // Cryptographic checks.

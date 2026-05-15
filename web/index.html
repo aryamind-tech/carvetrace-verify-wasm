@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Onde Verify — browser-side .owp verification</title>
+<title>CarveTrace Verifier — browser-side .ctp verification</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Drop an .owp file to verify it. Runs entirely in your browser; nothing is uploaded.">
+<meta name="description" content="Drop a .ctp file to verify it. Runs entirely in your browser; nothing is uploaded.">
 <link rel="icon" href="./favicon.ico" sizes="any">
 <!--
   Content Security Policy. The load-bearing directive is `connect-src 'none'`
@@ -28,52 +28,43 @@
 </head>
 <body>
   <header>
-    <h1>Onde Verify</h1>
-    <p>Drop an <code>.owp</code> file to check it. Verification runs entirely in your browser &mdash; your file never leaves your device.</p>
+    <h1>CarveTrace Verifier</h1>
+    <p>Drop a <code>.ctp</code> file to check it. Verification runs entirely in your browser &mdash; your file never leaves your device.</p>
   </header>
   <main>
     <label class="drop" id="drop">
-      <strong>Drop .owp file here</strong>
+      <strong>Drop .ctp file here</strong>
       <p>or click to choose a file</p>
-      <input type="file" id="picker" accept=".owp,application/octet-stream">
+      <input type="file" id="picker" accept=".ctp,.owp,application/octet-stream">
     </label>
     <p class="privacy">No upload. No tracking. Open the network tab to confirm.</p>
     <p class="privacy">
-      Don't have a <code>.owp</code> file? Try our
-      <a href="./sample-payments.owp">valid sample</a> or the
-      <a href="./sample-payments-tampered.owp">tampered sample</a>
+      Don't have a <code>.ctp</code> file? Try our
+      <a href="./sample-payments.ctp">valid sample</a> or the
+      <a href="./sample-payments-tampered.ctp">tampered sample</a>
       (synthetic proofs bundled with this site).
     </p>
 
-    <!-- Conversion-CTA block (07.03 Phase 6). Three lines pointing curious
-         prospects at the spec, the brand, and the Witness commercial product
-         (the conversion path). Anchor IDs (#cta-spec, #cta-brand,
-         #cta-witness) are stable so analytics-free instrumentation (e.g.
-         server-side log diffing) can later attribute click-through manually. -->
+    <!-- Footer-CTA block: spec + brand. Anchor IDs are stable so server-side
+         log diffing can attribute click-through manually. The Onde-era third
+         "commercial product" link was dropped during the 2026-05-15 migration;
+         CarveTrace's commercial surface is TBD. -->
     <aside class="cta" id="cta">
       <p>
-        <a id="cta-spec" href="https://github.com/aryamind-tech/onde/blob/main/docs/OWP_SPECIFICATION.md">How does this work?</a>
+        <a id="cta-spec" href="https://github.com/aryamind-tech/carvetrace/blob/main/docs/protocol-reference.md">How does this work?</a>
         &middot;
-        <a id="cta-brand" href="https://onde.io">What is Onde?</a>
-      </p>
-      <p class="conversion">
-        <a id="cta-witness" href="https://onde.io/witness">Generate verifiable proofs &rarr;</a>
+        <a id="cta-brand" href="https://carvetrace.com">What is CarveTrace?</a>
       </p>
     </aside>
 
-    <!-- D53.4 action bar — print to PDF, copy summary URL.
-         "Copy Summary URL" is deferred to a future server-side permalink
-         store (see EXECUTION_NOTES.md, Phase 4 deferral note); the button
-         is rendered disabled with a tooltip explaining the v0.2.0 deferral
-         so users see the planned surface without a confusing dead control. -->
+    <!-- Action bar — print to PDF. -->
     <div class="actions" id="actions">
       <button type="button" id="print-pdf" title="Open the browser print dialog (use 'Save as PDF' destination)">Download PDF</button>
-      <button type="button" id="copy-url" disabled title="Server-side summary permalinks are a v0.2.0 follow-up; not available in v0.1.0">Copy Summary URL</button>
     </div>
 
     <!-- Evidence summary panel. Section IDs and CSS classes mirror the
          server-side EvidenceSummaryRenderer so the print output matches the
-         downloadable PDF from onde-verify --summary pdf. -->
+         downloadable PDF from carvetrace-verify --summary pdf. -->
     <section id="evidence" aria-live="polite">
       <main class="evidence-summary">
         <header class="summary-header">
@@ -112,18 +103,18 @@
 
         <section class="trust-model">
           <h2>Verification Trust Model</h2>
-          <p class="trust">This evidence summary verifies that the records in the analyzed file have not been altered since they were originally signed by the producer. Verification uses cryptographic chain integrity and ECDSA P-256 signature validation against the producer's public key. The Onde verifier is open source (Apache 2.0); this summary can be reproduced by anyone with access to the source <code>.owp</code> file using the <code>onde-verify</code> CLI or this verify.aryamind.ma browser verifier.</p>
-          <p class="trust">Source: <span class="mono">https://github.com/aryamind-tech/onde-verify</span></p>
+          <p class="trust">This evidence summary verifies that the records in the analyzed file have not been altered since they were originally signed by the producer. Verification uses cryptographic chain integrity and ECDSA P-256 signature validation against the producer's public key. The CarveTrace verifier is open source (Apache 2.0); this summary can be reproduced by anyone with access to the source <code>.ctp</code> file using the <code>carvetrace-verify</code> CLI or this verify.carvetrace.com browser verifier.</p>
+          <p class="trust">Source: <span class="mono">https://github.com/aryamind-tech/carvetrace-verify-wasm</span></p>
         </section>
 
         <footer class="verifier-footer">
           <table>
             <tbody>
-              <tr><th>Verifier</th><td id="footer-verifier">onde-verify-wasm (browser)</td></tr>
+              <tr><th>Verifier</th><td id="footer-verifier">carvetrace-verify-wasm (browser)</td></tr>
               <tr><th>Build</th><td id="footer-build" class="mono">unknown</td></tr>
               <tr><th>Cryptographic suite</th><td>ECDSA-P256-SHA256</td></tr>
               <tr><th>OWP specification</th><td>OWP_SPEC v1.1.2</td></tr>
-              <tr><th>Onde technical specification</th><td>onde technical spec v3.0</td></tr>
+              <tr><th>CarveTrace technical specification</th><td>carvetrace technical spec v3.1</td></tr>
             </tbody>
           </table>
         </footer>
@@ -132,10 +123,10 @@
   </main>
   <footer class="site-footer">
     <p>
-      Onde Verify is open source &mdash;
-      <a href="https://github.com/aryamind-tech/onde-verify">source</a> &middot;
-      <a href="https://github.com/aryamind-tech/onde-verify-wasm">WASM build</a> &middot;
-      <a href="https://github.com/aryamind-tech/onde">about Onde</a>
+      CarveTrace Verifier is open source &mdash;
+      <a href="https://github.com/aryamind-tech/carvetrace-verify">source</a> &middot;
+      <a href="https://github.com/aryamind-tech/carvetrace-verify-wasm">WASM build</a> &middot;
+      <a href="https://github.com/aryamind-tech/carvetrace">about CarveTrace</a>
     </p>
     <p>Built from the same canonical schema as the Java verifier; results are byte-for-byte identical.</p>
   </footer>

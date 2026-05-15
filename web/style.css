@@ -52,12 +52,12 @@ main { max-width: 720px; margin: 24px auto; padding: 0 24px 48px; }
   text-align: center;
 }
 
-/* Conversion-CTA block (Phase 6 of prompt 07.03). Three short lines beneath
-   the drop zone that point a curious prospect at the next step:
-   - the OWP spec (curiosity-driven)
-   - the Onde marketing site (brand)
-   - the Witness commercial product (revenue-generating conversion path)
-   Restrained styling so the CTA does not dominate the verification surface. */
+/* Footer-CTA block: two short lines pointing a curious prospect at:
+   - the protocol reference (curiosity-driven)
+   - the CarveTrace site (brand)
+   Restrained styling so the CTA does not dominate the verification surface.
+   The Onde-era third "commercial product" link (Witness) was dropped during
+   the 2026-05-15 migration; CarveTrace's commercial offering is TBD. */
 .cta {
   margin-top: 24px;
   padding-top: 12px;
@@ -94,7 +94,7 @@ main { max-width: 720px; margin: 24px auto; padding: 0 24px 48px; }
 /* Evidence summary panel — same DOM shape and CSS classes as the Java
    EvidenceSummaryRenderer's HTML output. Keep these aligned so customers
    who download via "Print to PDF" get a layout consistent with the
-   server-rendered PDF in onde-verify --summary pdf. */
+   server-rendered PDF in carvetrace-verify --summary pdf. */
 #evidence {
   display: none;
   background: #ffffff;
