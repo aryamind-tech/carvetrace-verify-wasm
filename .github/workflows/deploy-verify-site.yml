@@ -90,7 +90,7 @@ jobs:
 
       # Build the browser-target WASM bundle straight into web/. This is the
       # bundle that Cloudflare Pages serves; main.js imports it from
-      # ./pkg/onde_verify_wasm.js relative to web/index.html.
+      # ./pkg/carvetrace_verify_wasm.js relative to web/index.html.
       - name: Build WASM bundle (release, --target web)
         working-directory: carvetrace-verify-wasm
         run: |
