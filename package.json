@@ -1,8 +1,8 @@
 {
-  "name": "onde-verify-wasm-conformance",
+  "name": "carvetrace-verify-wasm-conformance",
   "version": "0.1.0",
   "private": true,
-  "description": "Node.js conformance harness for the WASM verifier (D-CC1..D-CC4 / prompt 09.02.1). NOT the customer-facing browser package — that lives under pkg/ and ships via the Cloudflare Pages workflow.",
+  "description": "Node.js conformance harness for the CarveTrace WASM verifier. NOT the customer-facing browser package — that lives under pkg/ and ships via the static-host deploy workflow.",
   "scripts": {
     "build": "wasm-pack build --target nodejs --out-dir tests/conformance/pkg-node -- --features wasm",
     "test": "node tests/conformance/conformance.js",

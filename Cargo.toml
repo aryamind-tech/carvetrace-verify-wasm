@@ -1,11 +1,11 @@
 [package]
-name = "onde-verify-wasm"
+name = "carvetrace-verify-wasm"
 version = "0.1.0"
 edition = "2021"
-authors = ["The Onde Authors"]
+authors = ["Aryamind SARL"]
 license = "Apache-2.0"
-description = "Browser-side .owp verifier for the Onde Witness Proof format. Pure Rust, compiled to WebAssembly."
-repository = "https://github.com/onde-io/onde-verify"
+description = "Browser-side .ctp verifier for the CarveTrace witness-proof format. Pure Rust, compiled to WebAssembly. Forked from onde-verify-wasm during the 2026-05-15 Onde→CarveTrace migration; the wire format is identical (file magic accepts both OWP1 and CTP1)."
+repository = "https://github.com/aryamind-tech/carvetrace-verify-wasm"
 
 # wasm-pack expects a [lib] target with cdylib + rlib so the crate produces a
 # .wasm artefact alongside reusable rlib for the unit tests.
