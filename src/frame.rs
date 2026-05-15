@@ -15,8 +15,9 @@ use sha2::{Digest, Sha256};
 use crate::spec::CtpWitnessProof;
 
 /// Magic prefix per CTP §3.1 — ASCII bytes "CTP1". This is the only magic
-/// the reader accepts; CTP1 acceptance was dropped during the
-/// CARVETRACE.REBRAND.SHIP no-back-compat pass (2026-05-15).
+/// the reader accepts; the legacy "OWP1" prefix (used by Onde-era files
+/// before the 2026-05-15 rebrand) was retired during the
+/// CARVETRACE.REBRAND.SHIP no-back-compat pass.
 pub const MAGIC: [u8; 4] = *b"CTP1";
 
 /// Header schema version this implementation accepts.
@@ -303,14 +304,15 @@ mod tests {
 
     #[test]
     fn bad_magic_rejected() {
-        let bytes = b"NOTCTP1stuff".to_vec();
+        let bytes = b"NOTAMAGIC".to_vec();
         assert_eq!(parse(&bytes).unwrap_err(), CtpParseError::BadMagic);
     }
 
     #[test]
     fn legacy_owp1_magic_rejected() {
-        // Post-REBRAND.SHIP no-back-compat pass: CTP1 must be rejected.
-        let bytes = b"CTP1\xff\xff".to_vec();
+        // Post-REBRAND.SHIP no-back-compat pass: the legacy "OWP1" magic
+        // used by Onde-era files must now be rejected. Regression guard.
+        let bytes = b"OWP1\xff\xff".to_vec();
         assert_eq!(parse(&bytes).unwrap_err(), CtpParseError::BadMagic);
     }
 
