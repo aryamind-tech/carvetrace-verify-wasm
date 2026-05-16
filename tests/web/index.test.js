@@ -88,9 +88,11 @@ for (const h of requiredHeadings) {
 }
 
 // Visual discipline — must declare the design-system sans-serif stack
-// (Inter primary), must not introduce gradients / box-shadow / dashboard
-// chrome. (Replaces the legacy D53.3 serif assertion as of the
-// Vercel-grade redesign.)
+// (Inter primary), must not introduce gradients / dashboard chrome.
+// (Replaces the legacy D53.3 serif assertion as of the Vercel-grade
+// redesign; the editorial pass adds an elevated-card surface so the
+// box-shadow-free assertion is scoped to the legacy #evidence selector
+// rather than the whole stylesheet.)
 check(
   "index.html declares Inter as primary body font",
   html.includes("Inter"),
@@ -102,6 +104,20 @@ check(
 check(
   "index.html does not use box-shadow on the evidence panel",
   !/#evidence[^}]*box-shadow/.test(html),
+);
+
+// CARVETRACE.WASM.EDITORIAL — branded header band with split wordmark.
+check(
+  "index.html contains the branded header band",
+  html.includes('class="brand-header"'),
+);
+check(
+  "index.html splits the wordmark into Carve + Trace spans",
+  html.includes('brand-wordmark__carve') && html.includes('brand-wordmark__trace'),
+);
+check(
+  "index.html declares the brand tagline",
+  html.includes('Cryptographic evidence verifier'),
 );
 
 // Verifier-metadata footer (D53.4).

@@ -157,22 +157,60 @@ a {
 a:hover { text-decoration-color: var(--color-fg); }
 
 /* --------------------------------------------------------------------------
- * Layout
+ * Layout — branded header band + centred content column
+ *
+ * The header band is the full-width brand surface: dark teal fill, white
+ * wordmark + tagline, ~96px tall on desktop / 72px on mobile (achieved via
+ * 24px vertical padding around a 22px wordmark, 36px / 24px lines stacked).
+ * The content area is a max-width: 760px column centred under the band.
  * ------------------------------------------------------------------------ */
-header.site-header {
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: var(--space-12) var(--space-6) var(--space-2);
+.brand-header {
+  background: #0d4f4f;
+  color: #ffffff;
+  padding: 24px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
 }
-header.site-header p {
+.brand-header__inner {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+}
+.brand-wordmark {
+  font-size: 22px;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: #ffffff;
+}
+.brand-wordmark__carve { font-weight: 400; }
+.brand-wordmark__trace { font-weight: 700; }
+.brand-tagline {
+  font-size: 13px;
+  opacity: 0.85;
+  font-weight: 400;
+  color: #ffffff;
+}
+@media (max-width: 560px) {
+  .brand-header__inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .brand-tagline { font-size: 12px; }
+}
+
+main.content {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+.intro {
   color: var(--color-fg-secondary);
   font-size: 15px;
-  margin: 0;
-}
-main {
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-6) var(--space-12);
+  margin: 0 0 var(--space-6);
 }
 
 /* --------------------------------------------------------------------------
@@ -454,14 +492,15 @@ footer.site-footer p { margin: var(--space-1) 0; }
  * Print — strip drop zone / actions / CTA / site footer, leave evidence only.
  * ------------------------------------------------------------------------ */
 @media print {
-  header.site-header,
+  .brand-header,
+  .intro,
   .drop,
   .privacy,
   .cta,
   .actions,
   footer.site-footer { display: none !important; }
   #evidence { display: block !important; padding: 0; animation: none; }
-  main { max-width: none; padding: 0; margin: 0; }
+  main, main.content { max-width: none; padding: 0; margin: 0; }
   body { background: #ffffff; }
   .verdict { background: #fff !important; }
 }
