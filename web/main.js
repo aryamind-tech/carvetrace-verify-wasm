@@ -141,7 +141,10 @@ function groupHex(hex) {
 }
 
 function formatHlc(hlc) {
-  if (!hlc) return "(unset)";
+  // Proto3 default for an unset i64 is 0. The Rust verifier hands us 0 in
+  // that case; we surface an em-dash rather than the legacy "(unset)" string
+  // so the absence is visually consistent with other no-data cells.
+  if (!hlc) return "—";
   try {
     return new Date(hlc).toISOString();
   } catch (e) {
@@ -228,18 +231,25 @@ function renderEvidence(fileName, fileShaHex, r) {
     "Events covered",
     String(subject.event_count ?? 0),
   );
-  rowAppendText(
-    custodyBody,
-    "HLC range",
-    (subject.from_hlc ?? 0) +
-      " -> " +
-      (subject.to_hlc ?? 0) +
-      "  (" +
-      formatHlc(subject.from_hlc) +
-      " -> " +
-      formatHlc(subject.to_hlc) +
-      ")",
-  );
+  // HLC range is only meaningful when at least one endpoint is set. Proto3
+  // gives us 0 for unset i64; in that case suppress the row entirely rather
+  // than render a misleading "0 -> 0" range.
+  const fromHlc = subject.from_hlc ?? 0;
+  const toHlc = subject.to_hlc ?? 0;
+  if (fromHlc !== 0 || toHlc !== 0) {
+    rowAppendText(
+      custodyBody,
+      "HLC range",
+      fromHlc +
+        " -> " +
+        toHlc +
+        "  (" +
+        formatHlc(fromHlc) +
+        " -> " +
+        formatHlc(toHlc) +
+        ")",
+    );
+  }
   rowAppendText(
     custodyBody,
     "Producer key fingerprint",
