@@ -45,21 +45,23 @@
       (synthetic proofs bundled with this site).
     </p>
 
-    <!-- Footer-CTA block: spec + brand. Anchor IDs are stable so server-side
-         log diffing can attribute click-through manually. The Carvetrace-era third
-         "commercial product" link was dropped during the 2026-05-15 migration;
-         CarveTrace's commercial surface is TBD. -->
+    <!-- Footer-CTA block: spec + brand + witness commercial product. Anchor
+         IDs are stable so server-side log diffing can attribute click-through
+         manually. -->
     <aside class="cta" id="cta">
       <p>
         <a id="cta-spec" href="https://github.com/aryamind-tech/carvetrace/blob/main/docs/protocol-reference.md">How does this work?</a>
         &middot;
         <a id="cta-brand" href="https://carvetrace.com">What is CarveTrace?</a>
+        &middot;
+        <a id="cta-witness" href="https://carvetrace.com/witness">Carvetrace Witness</a>
       </p>
     </aside>
 
-    <!-- Action bar — print to PDF. -->
+    <!-- Action bar — print to PDF, copy verifier URL. -->
     <div class="actions" id="actions">
       <button type="button" id="print-pdf" title="Open the browser print dialog (use 'Save as PDF' destination)">Download PDF</button>
+      <button type="button" id="copy-url" title="Copy this verifier page URL to the clipboard">Copy URL</button>
     </div>
 
     <!-- Evidence summary panel. Section IDs and CSS classes mirror the

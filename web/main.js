@@ -31,6 +31,7 @@ const attributionText = document.getElementById("attribution-text");
 const warningsBox = document.getElementById("warnings");
 const warningsList = document.getElementById("warnings-list");
 const printBtn = document.getElementById("print-pdf");
+const copyUrlBtn = document.getElementById("copy-url");
 const footerBuild = document.getElementById("footer-build");
 
 // D53.4 footer build identifier — pulled from the script's URL so a deploy
@@ -88,6 +89,18 @@ printBtn.addEventListener("click", () => {
   // "Save as PDF" as a destination; no extra JS dependencies; the @media
   // print stylesheet already strips drop-zone / actions / site-footer.
   window.print();
+});
+
+copyUrlBtn.addEventListener("click", async () => {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    const original = copyUrlBtn.textContent;
+    copyUrlBtn.textContent = "Copied!";
+    setTimeout(() => { copyUrlBtn.textContent = original; }, 1500);
+  } catch (e) {
+    window.prompt("Copy this URL:", url);
+  }
 });
 
 async function handleFile(file) {
