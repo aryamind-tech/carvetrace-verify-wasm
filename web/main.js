@@ -288,6 +288,20 @@ function renderEvidence(fileName, fileShaHex, r) {
     '<span class="hash">' + groupHex(fileShaHex) + "</span>",
   );
   rowAppendText(headerBody, "Generated (UTC)", new Date().toISOString());
+  // TSA anchor row — honest no-data path.
+  // CtpWitnessProof has no `external_time_anchor` field in the current
+  // proto, and verify_ctp() never invokes the TSA verifier path. We surface
+  // an em-dash + explicit subtitle rather than fake a check we don't run.
+  // Future-proofing: when the Rust report exposes a TSA field (e.g.
+  // r.tsa.status / r.tsa.timestamp), this renderer can branch on its
+  // presence and emit the real value here without changing the row's
+  // visual contract.
+  rowAppend(
+    headerBody,
+    "TSA anchor",
+    '<span class="muted">—</span>' +
+      '<span class="subtitle">No external time anchor in this proof</span>',
+  );
   rowAppendText(headerBody, "Verifier identity", "carvetrace-verify-wasm (browser)");
 
   // Chain of custody. NOTE: the WASM verifier's exposed JSON does not
