@@ -167,12 +167,12 @@ code, .mono, .hash {
 .hash { word-break: break-all; }
 
 a {
-  color: var(--color-fg);
+  color: #0a0a0a;
   text-decoration: underline;
-  text-decoration-color: var(--color-link-underline);
-  text-underline-offset: 2px;
+  text-decoration-color: #d4d4d4;
+  text-underline-offset: 3px;
 }
-a:hover { text-decoration-color: var(--color-fg); }
+a:hover { text-decoration-color: #0d4f4f; }
 
 /* --------------------------------------------------------------------------
  * Layout — branded header band + centred content column
@@ -302,14 +302,18 @@ main.content {
   font-weight: 500;
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-border);
-  background: var(--color-bg);
+  background: #ffffff;
   color: var(--color-fg);
   border-radius: var(--radius-sm);
   cursor: pointer;
   margin-left: var(--space-2);
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-.actions button:hover { background: var(--color-surface-hover); }
+.actions button:hover {
+  background: #ffffff;
+  border-color: #0d4f4f;
+  color: #0d4f4f;
+}
 .actions button:disabled {
   color: var(--color-fg-tertiary);
   border-color: var(--color-border-soft);
@@ -515,17 +519,25 @@ main.content {
 .verifier-footer .evidence-table th { width: 38%; }
 
 /* --------------------------------------------------------------------------
- * Site footer
+ * Site footer — aerated spacing, low-key colour, kept below the centred
+ * content column. Lives directly on the #fafafa page background (no
+ * card chrome).
  * ------------------------------------------------------------------------ */
 footer.site-footer {
-  max-width: var(--content-max);
-  margin: var(--space-10) auto var(--space-8);
-  padding: 0 var(--space-6);
+  max-width: 760px;
+  margin: 64px auto var(--space-8);
+  padding: 0 24px;
   text-align: center;
   font-size: 13px;
-  color: var(--color-fg-secondary);
+  color: #737373;
+  line-height: 1.6;
 }
-footer.site-footer p { margin: var(--space-1) 0; }
+footer.site-footer p { margin: var(--space-2) 0; }
+footer.site-footer a {
+  color: #737373;
+  text-decoration-color: #d4d4d4;
+}
+footer.site-footer a:hover { text-decoration-color: #0d4f4f; color: #0d4f4f; }
 
 /* --------------------------------------------------------------------------
  * Print — strip drop zone / actions / CTA / site footer, leave evidence only.
