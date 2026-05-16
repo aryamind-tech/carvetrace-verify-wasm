@@ -5,10 +5,14 @@
 //! returns a JS object the drag-and-drop UI renders. Compiled only when the
 //! `wasm` feature flag is on (set by `wasm-pack build`).
 
+#[cfg(feature = "wasm")]
 use wasm_bindgen::prelude::*;
 
 use crate::frame::parse;
-use crate::report::{SimpleJson, VerificationReport};
+use crate::report::SimpleJson;
+#[cfg(feature = "wasm")]
+use crate::report::VerificationReport;
+#[cfg(feature = "wasm")]
 use crate::verifier::verify;
 
 use std::collections::BTreeMap;
@@ -31,6 +35,7 @@ use std::collections::BTreeMap;
 /// Network access is never invoked: the function is pure, runs entirely on
 /// the bytes the page hands it. Verifiable in browser devtools by watching
 /// the network tab during a verification.
+#[cfg(feature = "wasm")]
 #[wasm_bindgen]
 pub fn verify_ctp(bytes: &[u8]) -> JsValue {
     let report = match parse(bytes) {
@@ -62,19 +67,39 @@ pub fn verify_ctp(bytes: &[u8]) -> JsValue {
 ///   "parse_ok": true | false,
 ///   "total_events": <int>,
 ///   "anchor_count": <int>,
-///   "from_hash":   "<8-char hex>",   // truncated, "" if absent
-///   "to_hash":     "<8-char hex>",   // truncated, "" if absent
-///   "anchors":     [ { "index": <int>, "hash": "<8-char hex>" } ]
+///   "spotlighted_index": <int>,        // index of spotlighted anchor; -1 if empty
+///   "from_hash":   "<12-char hex>",    // truncated prefix, "" if absent
+///   "to_hash":     "<12-char hex>",
+///   "anchors":     [ { "index": <int>, "hash": "<12-char hex>",
+///                       "is_spotlighted": <bool>, "is_anchor": <bool> } ]
 /// }
 /// ```
+///
+/// The wasm-bindgen wrapper here is a one-line shim around
+/// [`chain_summary_core`] — the pure-Rust core is the host-testable
+/// implementation. **This is a structural projection, not a verifier
+/// change.** The verifier (`crate::verifier::verify`) is untouched.
+#[cfg(feature = "wasm")]
 #[wasm_bindgen]
 pub fn chain_summary(bytes: &[u8]) -> JsValue {
+    simple_to_js(&chain_summary_core(bytes))
+}
+
+/// Pure-Rust core of [`chain_summary`] — same projection logic, but returns
+/// a [`SimpleJson`] tree instead of a `JsValue` so host-side tests can call
+/// it without the wasm-bindgen runtime. The wasm wrapper above is a
+/// one-liner that converts the tree to a `JsValue`.
+///
+/// This split exists for testability; it does not modify verifier logic.
+/// `chain_summary` is a read-only structural export; the verifier is
+/// invoked only by [`verify_ctp`].
+pub fn chain_summary_core(bytes: &[u8]) -> SimpleJson {
     let file = match parse(bytes) {
         Ok(f) => f,
         Err(_) => {
             let mut map: BTreeMap<String, SimpleJson> = BTreeMap::new();
             map.insert("parse_ok".to_string(), SimpleJson::Number(0));
-            return simple_to_js(&SimpleJson::Object(map));
+            return SimpleJson::Object(map);
         }
     };
 
@@ -101,42 +126,66 @@ pub fn chain_summary(bytes: &[u8]) -> JsValue {
         map.insert("to_hash".to_string(), SimpleJson::Str(String::new()));
     }
 
-    let anchors: Vec<SimpleJson> = match &proof.chain_proof {
-        Some(cp) => cp
-            .anchors
-            .iter()
-            .enumerate()
-            .map(|(i, a)| {
-                let mut entry: BTreeMap<String, SimpleJson> = BTreeMap::new();
-                entry.insert("index".to_string(), SimpleJson::Number(i as i64));
-                entry.insert("hash".to_string(), SimpleJson::Str(truncate_hex(a)));
-                SimpleJson::Object(entry)
-            })
-            .collect(),
-        None => Vec::new(),
+    // Anchor list. Every entry in `chain_proof.anchors` is, by definition
+    // in CTP §5.2, an anchor — so `is_anchor` is always true in the current
+    // model. The field is forward-compatible: a future export could surface
+    // individual events alongside anchors, and the renderer would key on
+    // this flag to style them differently. The spotlighted anchor is the
+    // last one (= `to_hash`, the proof end hash).
+    let raw_anchors: &[Vec<u8>] = match &proof.chain_proof {
+        Some(cp) => &cp.anchors,
+        None => &[],
     };
+    let anchor_count = raw_anchors.len();
+    let spotlighted_index: i64 = if anchor_count == 0 {
+        -1
+    } else {
+        (anchor_count - 1) as i64
+    };
+    let anchors: Vec<SimpleJson> = raw_anchors
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let mut entry: BTreeMap<String, SimpleJson> = BTreeMap::new();
+            entry.insert("index".to_string(), SimpleJson::Number(i as i64));
+            entry.insert("hash".to_string(), SimpleJson::Str(truncate_hex(a)));
+            entry.insert(
+                "is_spotlighted".to_string(),
+                SimpleJson::Number(if (i as i64) == spotlighted_index { 1 } else { 0 }),
+            );
+            entry.insert("is_anchor".to_string(), SimpleJson::Number(1));
+            SimpleJson::Object(entry)
+        })
+        .collect();
     map.insert(
         "anchor_count".to_string(),
-        SimpleJson::Number(anchors.len() as i64),
+        SimpleJson::Number(anchor_count as i64),
+    );
+    map.insert(
+        "spotlighted_index".to_string(),
+        SimpleJson::Number(spotlighted_index),
     );
     map.insert("anchors".to_string(), SimpleJson::Array(anchors));
 
-    simple_to_js(&SimpleJson::Object(map))
+    SimpleJson::Object(map)
 }
 
-/// Render an 8-hex-character prefix of `bytes` for compact UI display. Empty
-/// input returns an empty string (caller decides how to handle "no data").
-fn truncate_hex(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(8);
-    for b in bytes.iter().take(4) {
+/// Render a 12-hex-character prefix of `bytes` (= 6 bytes) for compact UI
+/// display. Empty input returns an empty string (caller decides how to
+/// handle "no data"). 12 chars hits the editorial sweet spot of "readable
+/// at a glance, collision-resistant enough for visual chain orientation".
+pub fn truncate_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(12);
+    for b in bytes.iter().take(6) {
         out.push_str(&format!("{:02x}", b));
     }
     out
 }
 
+#[cfg(feature = "wasm")]
 fn simple_to_js(value: &SimpleJson) -> JsValue {
     // Hand-roll a JsValue tree because pulling serde-wasm-bindgen would
-    // bloat the bundle. The structure is small (≤ 6 keys at the top level)
+    // bloat the bundle. The structure is small (≤ 7 keys at the top level)
     // so the explicit walk is cheap.
     match value {
         SimpleJson::Str(s) => JsValue::from_str(s),

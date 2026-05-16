@@ -41,7 +41,12 @@ pub mod spec {
     include!(concat!(env!("OUT_DIR"), "/carvetrace.witness.v1.rs"));
 }
 
-#[cfg(feature = "wasm")]
+// The wasm module exposes both the host-side pure-Rust core
+// (`chain_summary_core`, `truncate_hex`) and the wasm-bindgen-only
+// `verify_ctp` / `chain_summary` shims. Compiling it unconditionally lets
+// host tests exercise the core; the `#[wasm_bindgen]` items inside are
+// feature-gated so the host build does not pull `wasm-bindgen` /
+// `js-sys`.
 pub mod wasm;
 
 pub use frame::{parse, CtpFile, CtpParseError};
