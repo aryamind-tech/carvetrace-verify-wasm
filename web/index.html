@@ -85,6 +85,25 @@
           <table class="evidence-table">
             <tbody id="custody-body"></tbody>
           </table>
+          <!-- Chain structure visualisation. Three connected event nodes;
+               middle node is highlighted because it represents the proven
+               segment surfaced in this report. Hash labels are written by
+               main.js if the report exposes from_hash/to_hash (none does
+               today); otherwise placeholders are shown. Caption flags the
+               structural-only nature so a reader is not misled about
+               provenance. -->
+          <div class="chain-viz" aria-hidden="true">
+            <svg viewBox="0 0 600 120" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chain visualisation (illustrative)">
+              <line x1="80" y1="60" x2="520" y2="60" stroke="#e5e5e5" stroke-width="2"/>
+              <circle cx="80" cy="60" r="14" fill="#ffffff" stroke="#d4d4d4" stroke-width="1.5"/>
+              <circle cx="300" cy="60" r="18" fill="#0a7c3a" stroke="#0a7c3a" stroke-width="1.5"/>
+              <circle cx="520" cy="60" r="14" fill="#ffffff" stroke="#d4d4d4" stroke-width="1.5"/>
+              <text x="80" y="98" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, monospace" font-size="11" fill="#737373" id="chain-label-first">…</text>
+              <text x="300" y="98" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, monospace" font-size="11" fill="#0a7c3a" font-weight="600" id="chain-label-current">918d0c…</text>
+              <text x="520" y="98" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, monospace" font-size="11" fill="#737373" id="chain-label-last">…</text>
+            </svg>
+            <p class="chain-caption">Chain structure (illustrative — actual anchor sequence not exposed by WASM verifier)</p>
+          </div>
         </section>
 
         <section class="checks">
