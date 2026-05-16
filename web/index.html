@@ -34,7 +34,7 @@
   </header>
   <main class="content">
     <p class="intro">Drop a <code>.ctp</code> file to check it. Verification runs entirely in your browser &mdash; your file never leaves your device.</p>
-    <label class="drop" id="drop">
+    <label class="drop card" id="drop">
       <strong>Drop .ctp file here</strong>
       <p>or click to choose a file</p>
       <input type="file" id="picker" accept=".ctp,application/octet-stream">
@@ -68,10 +68,13 @@
 
     <!-- Evidence summary panel. Section IDs mirror the server-side
          EvidenceSummaryRenderer so the print output matches the
-         downloadable PDF from carvetrace-verify --summary pdf. -->
+         downloadable PDF from carvetrace-verify --summary pdf. The editorial
+         pass breaks the inner sections into individual elevated cards so
+         each surface (verdict, custody, chain, checks, trust model, footer)
+         stands as its own piece of evidence. -->
     <section id="evidence" aria-live="polite">
       <div class="evidence-summary">
-        <header class="summary-header">
+        <section class="summary-header card">
           <h1>Cryptographic Evidence Summary</h1>
           <div class="verdict" id="verdict" role="status">
             <div class="verdict-header">
@@ -83,22 +86,27 @@
           <table class="evidence-table">
             <tbody id="header-body"></tbody>
           </table>
-        </header>
+        </section>
 
-        <section class="custody">
+        <section class="custody card">
           <h2>Chain of Custody</h2>
           <table class="evidence-table">
             <tbody id="custody-body"></tbody>
           </table>
-          <!-- Chain structure visualisation. Populated at runtime by
-               renderChainViz() in main.js from chain_summary(bytes). Hidden
-               when parse fails or the proof carries no anchors. The legacy
-               "illustrative" caption was removed — no fake circles when
-               real data is unavailable, hide the viz instead. -->
-          <div class="chain-viz" id="chain-viz" hidden></div>
         </section>
 
-        <section class="checks">
+        <!-- Chain structure visualisation in its own card so the SVG has
+             room to breathe. Populated at runtime by renderChainViz() in
+             main.js from chain_summary(bytes). Hidden when parse fails or
+             the proof carries no anchors. The legacy "illustrative" caption
+             was removed — no fake circles when real data is unavailable,
+             hide the viz instead. -->
+        <section class="chain-viz-card card" id="chain-viz-card" hidden>
+          <h2>Chain of Events</h2>
+          <div class="chain-viz" id="chain-viz"></div>
+        </section>
+
+        <section class="checks card">
           <h2>Cryptographic Verification</h2>
           <ul class="checks-list" id="checks-body"></ul>
           <div class="attribution" id="attribution" style="display:none">
@@ -111,14 +119,15 @@
           </div>
         </section>
 
-        <section class="trust-model">
+        <section class="trust-model card">
           <h2>Verification Trust Model</h2>
           <p>This evidence summary verifies that the records in the analyzed file have not been altered since they were originally signed by the producer. Verification uses cryptographic chain integrity and ECDSA P-256 signature validation against the producer's public key. The CarveTrace verifier is open source (Apache 2.0); this summary can be reproduced by anyone with access to the source <code>.ctp</code> file using the <code>carvetrace-verify</code> CLI or this verify.carvetrace.com browser verifier.</p>
           <p><strong>Scope of this verifier.</strong> This browser-side WASM verifier validates chain integrity, schema hashes, and the ECDSA proof signature. This <code>.ctp</code> format does not embed a top-level RFC 3161 timestamp. TSA anchoring, when used, is per-event and verified by the Java/Python verifiers.</p>
           <p class="source-link">Source: <span class="mono">https://github.com/aryamind-tech/carvetrace-verify-wasm</span></p>
         </section>
 
-        <footer class="verifier-footer">
+        <section class="verifier-footer card">
+          <h2>Verifier Metadata</h2>
           <table class="evidence-table">
             <tbody>
               <tr><th>Verifier</th><td id="footer-verifier">carvetrace-verify-wasm (browser)</td></tr>
@@ -128,7 +137,7 @@
               <tr><th>CarveTrace technical specification</th><td>carvetrace technical spec v3.1</td></tr>
             </tbody>
           </table>
-        </footer>
+        </section>
       </div>
     </section>
   </main>

@@ -108,7 +108,7 @@ table { border-collapse: collapse; width: 100%; }
 ul { padding-left: var(--space-5); }
 
 html {
-  background: var(--color-bg);
+  background: #fafafa;
   color: var(--color-fg);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -117,7 +117,23 @@ html {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
-body { background: var(--color-bg); color: var(--color-fg); }
+body { background: #fafafa; color: var(--color-fg); }
+
+/* --------------------------------------------------------------------------
+ * Card surface — used across every section in the content column so each
+ * piece of evidence stands as its own elevated block on the soft-gray page
+ * background. Subtle double-layer shadow keeps the depth honest (no
+ * dashboard-chrome gradients) and 10px radius matches the wordmark
+ * rhythm.
+ * ------------------------------------------------------------------------ */
+.card {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 32px;
+  margin-bottom: 24px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.03);
+}
 
 /* --------------------------------------------------------------------------
  * Typography
@@ -134,8 +150,10 @@ h2 {
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.3;
-  margin: var(--space-10) 0 var(--space-4);
+  margin: 0 0 var(--space-4);
 }
+.card > h2:first-child { margin-top: 0; }
+.card > h1:first-child { margin-top: 0; }
 h3 {
   font-size: 16px;
   font-weight: 600;
@@ -215,21 +233,26 @@ main.content {
 
 /* --------------------------------------------------------------------------
  * Drop zone
+ *
+ * Cohabits with `.card`: the dashed-affordance border layered over the
+ * card surface keeps the "drop a file here" affordance legible without
+ * fighting the editorial elevation. Hover swaps the surface to a hairline-
+ * darker shade rather than collapsing the dashed border.
  * ------------------------------------------------------------------------ */
 .drop {
   display: block;
   border: 1.5px dashed #d4d4d4;
-  border-radius: var(--radius-md);
-  padding: var(--space-12) var(--space-6);
+  border-radius: 10px;
+  padding: 48px 32px;
   text-align: center;
   cursor: pointer;
-  background: var(--color-bg);
+  background: #ffffff;
   transition: background 120ms ease, border-color 120ms ease;
 }
-.drop:hover { background: var(--color-surface-hover); }
+.drop:hover { background: var(--color-surface-hover); border-color: #0d4f4f; }
 .drop.dragover {
   border-style: dashed;
-  border-color: var(--color-fg);
+  border-color: #0d4f4f;
   background: var(--color-surface-hover);
 }
 .drop strong {
@@ -310,7 +333,7 @@ main.content {
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  margin: var(--space-8) 0 var(--space-4);
+  margin: 0 0 var(--space-4);
 }
 
 /* Verdict box */
@@ -454,25 +477,24 @@ main.content {
   color: var(--color-fg-secondary);
 }
 
-/* Chain visualisation */
+/* Chain visualisation — lives in its own card (.chain-viz-card). The
+ * inner .chain-viz host holds the SVG + caption. Height matches the
+ * Phase 6 viewBox (600x160) so we don't crop the spotlight or labels. */
 .chain-viz {
-  margin: var(--space-4) 0 var(--space-2);
-  padding: var(--space-3) 0;
+  margin: 0;
+  padding: 0;
 }
-.chain-viz svg { display: block; width: 100%; height: 120px; }
+.chain-viz svg { display: block; width: 100%; height: 160px; }
 .chain-caption {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--color-fg-secondary);
-  margin: var(--space-2) 0 0;
+  margin: var(--space-3) 0 0;
   text-align: center;
 }
 
-/* Verifier footer block (within evidence panel) */
-.verifier-footer {
-  margin-top: var(--space-8);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border);
-}
+/* Verifier metadata card (within evidence panel). The .card class now
+ * carries the elevation and spacing; the legacy top-border separator was
+ * removed in the editorial pass because each section is its own surface. */
 .verifier-footer .evidence-table th { width: 38%; }
 
 /* --------------------------------------------------------------------------

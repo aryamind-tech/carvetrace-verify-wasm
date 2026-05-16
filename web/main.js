@@ -270,13 +270,16 @@ function rowAppendText(tbody, label, valueText) {
 // the success accent colour.
 function renderChainViz(chain) {
   const host = document.getElementById("chain-viz");
+  const card = document.getElementById("chain-viz-card");
   if (!host) return;
   host.innerHTML = "";
   if (!chain || !chain.parse_ok || !chain.anchors || chain.anchors.length === 0) {
     host.hidden = true;
+    if (card) card.hidden = true;
     return;
   }
   host.hidden = false;
+  if (card) card.hidden = false;
 
   const anchors = chain.anchors;
   const totalEvents = chain.total_events || 0;
