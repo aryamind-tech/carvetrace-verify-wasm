@@ -410,20 +410,20 @@ function renderEvidence(fileName, fileShaHex, r, chain) {
     '<span class="hash">' + groupHex(fileShaHex) + "</span>",
   );
   rowAppendText(headerBody, "Generated (UTC)", new Date().toISOString());
-  // Embedded TSA timestamp row.
+  // Embedded timestamp row.
   // The .ctp witness-proof format (CtpWitnessProof, proto v1) has no
-  // top-level external_time_anchor field. Per-event RFC 3161 tokens may
-  // exist inside individual event payloads (LifecycleEvent.external_time_anchor,
-  // AiEvent.rfc3161_token) but the WASM verifier does not decode event
-  // payloads — full TSA validation lives in the Java/Python verifiers
-  // where the RFC 3161 / CMS / ASN.1 stack is available. Surfacing an
-  // honest "Not surfaced in this format" beats a misleading em-dash that
-  // could be read as "no TSA was used at all".
+  // top-level RFC 3161 timestamp field — see RECON_EDITORIAL.md §1.
+  // Per-event RFC 3161 tokens may exist inside individual lifecycle / AI
+  // event payloads, but those are not decoded by this verifier (full TSA
+  // validation lives in the Java/Python verifiers where the RFC 3161 /
+  // CMS / ASN.1 stack is available). The honest phrasing — "Not supported
+  // by this format version" — beats a misleading em-dash that would read
+  // as "no TSA was used at all".
   rowAppend(
     headerBody,
-    "Embedded TSA timestamp",
-    '<span class="muted">Not surfaced in this format</span>' +
-      '<span class="subtitle">Per-event TSA tokens, if any, live inside event payloads and are not decoded by this verifier. Use the Java or Python CarveTrace verifier for full RFC 3161 timestamp validation.</span>',
+    "Embedded timestamp",
+    '<span class="muted">Not supported by this format version</span>' +
+      '<span class="subtitle">Per-event RFC 3161 tokens, when present in lifecycle/AI events, are validated by the Java and Python verifiers.</span>',
   );
   rowAppendText(headerBody, "Verifier identity", "carvetrace-verify-wasm (browser)");
 

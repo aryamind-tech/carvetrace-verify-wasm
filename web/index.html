@@ -109,7 +109,7 @@
         <section class="trust-model">
           <h2>Verification Trust Model</h2>
           <p>This evidence summary verifies that the records in the analyzed file have not been altered since they were originally signed by the producer. Verification uses cryptographic chain integrity and ECDSA P-256 signature validation against the producer's public key. The CarveTrace verifier is open source (Apache 2.0); this summary can be reproduced by anyone with access to the source <code>.ctp</code> file using the <code>carvetrace-verify</code> CLI or this verify.carvetrace.com browser verifier.</p>
-          <p><strong>Scope of this verifier.</strong> This browser-side WASM verifier validates chain integrity, schema hashes, and the ECDSA proof signature. It does <strong>not</strong> decode individual event payloads, and therefore does not validate any RFC 3161 TSA timestamps that may be embedded inside lifecycle or AI event payloads. For full TSA chain validation against configured trust roots, use the Java or Python CarveTrace verifier &mdash; both decode event payloads end-to-end.</p>
+          <p><strong>Scope of this verifier.</strong> This browser-side WASM verifier validates chain integrity, schema hashes, and the ECDSA proof signature. This <code>.ctp</code> format does not embed a top-level RFC 3161 timestamp. TSA anchoring, when used, is per-event and verified by the Java/Python verifiers.</p>
           <p class="source-link">Source: <span class="mono">https://github.com/aryamind-tech/carvetrace-verify-wasm</span></p>
         </section>
 
