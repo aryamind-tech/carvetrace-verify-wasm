@@ -87,14 +87,16 @@ for (const h of requiredHeadings) {
   check("index.html contains heading: " + h, html.includes(h));
 }
 
-// D53.3 visual discipline — must use serif body type, must not introduce
-// gradients / box-shadow / dashboard chrome.
+// Visual discipline — must declare the design-system sans-serif stack
+// (Inter primary), must not introduce gradients / box-shadow / dashboard
+// chrome. (Replaces the legacy D53.3 serif assertion as of the
+// Vercel-grade redesign.)
 check(
-  "index.html declares serif body font",
-  html.includes("'Georgia'") || html.includes("Georgia"),
+  "index.html declares Inter as primary body font",
+  html.includes("Inter"),
 );
 check(
-  "index.html does not use linear-gradient (D53.3 anti-pattern)",
+  "index.html does not use linear-gradient (visual discipline)",
   !html.includes("linear-gradient"),
 );
 check(
