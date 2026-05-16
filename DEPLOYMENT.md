@@ -46,7 +46,7 @@ should appear. If anything else fires after the verdict renders, file a bug.
 Required before the GitHub Actions workflow can publish anything:
 
 1. **Pick a public hostname** (likely `verify.carvetrace.com` once `carvetrace.com` is
-   registered; could be the previous Onde host in the meantime). Add a CNAME on the chosen
+   registered; could be the previous Carvetrace host in the meantime). Add a CNAME on the chosen
    domain:
    ```
    verify.carvetrace.com.   CNAME   verify-carvetrace-com.pages.dev.
@@ -104,8 +104,8 @@ directly via `file://` breaks WebAssembly module loading on most browsers.
 
 ## Migration note (2026-05-15)
 
-This repo was forked from the upstream Onde verifier during the Onde→CarveTrace decommissioning.
-The previous Onde Cloudflare Pages deployment can
+This repo was forked from the upstream Carvetrace verifier during the Carvetrace→CarveTrace decommissioning.
+The previous Carvetrace Cloudflare Pages deployment can
 be left in place, redirected, or taken down depending on operator preference. New deploys
 from this repo target the CarveTrace project name; the two are independent at the
 Cloudflare Pages level.

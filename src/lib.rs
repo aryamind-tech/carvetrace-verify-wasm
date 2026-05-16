@@ -7,7 +7,7 @@
 //! identical PASS/FAIL outcomes to the Java verifier in
 //! `io.carvetrace.verify.CtpVerifier`.
 //!
-//! Forked from the upstream Onde verifier during the 2026-05-15 Onde→CarveTrace
+//! Forked from the upstream Carvetrace verifier during the 2026-05-15 Carvetrace→CarveTrace
 //! migration, then dropped the legacy CTP1 magic-byte acceptance during the
 //! CARVETRACE.REBRAND.SHIP no-back-compat pass (2026-05-15). The reader
 //! now accepts only the "CTP1" file magic. Proto package is
@@ -34,7 +34,7 @@ pub mod anchor;
 
 /// Generated Protobuf types — `CtpWitnessProof`, `ProofSubject`, etc. — under
 /// the path the .proto file declares (`carvetrace.witness.v1`, the canonical
-/// schema namespace, preserved across the Onde→CarveTrace rename). Re-
+/// schema namespace, preserved across the Carvetrace→CarveTrace rename). Re-
 /// exported so downstream callers can write
 /// `carvetrace_verify_wasm::spec::CtpWitnessProof`.
 pub mod spec {

@@ -75,13 +75,13 @@ in Rust (D-CC2 below — adaptation lives in the JS wrapper).
 
 `tests/cross_compat.rs` exists and asserts three fixtures (vector_a,
 vector_b_signature_tampered, vector_b_payload_tampered) sourced from
-the Java side via `ONDE_GENERATE_WASM_FIXTURES=1 mvn test`. These are
+the Java side via `CARVETRACE_GENERATE_WASM_FIXTURES=1 mvn test`. These are
 Rust unit tests, NOT Node.js conformance against the shared 28-fixture
 corpus. The new conformance wrapper is additive, NOT a replacement.
 
 ### Existing CI workflows
 
-- `onde/.github/workflows/ci.yml`           — meta-repo CI
+- `carvetrace/.github/workflows/ci.yml`           — meta-repo CI
 - `carvetrace-verify/.github/workflows/ci.yml`    — Java verifier unit tests
 - `carvetrace-verify/.github/workflows/release.yml` — Maven Central release
 - `carvetrace-verify-python/.github/workflows/cross-impl-harness.yml`
@@ -96,7 +96,7 @@ corpus. The new conformance wrapper is additive, NOT a replacement.
 - `wasm-pack` NOT installed
 - The committed `pkg/` directory contains a previously-built `--target web` artefact
 
-## Architectural decisions (logged to onde meta SPEC_DECISIONS.md)
+## Architectural decisions (logged to carvetrace meta SPEC_DECISIONS.md)
 
 D-CC1 — three-way conformance (Java + Python + WASM) on shared 28-file corpus.
 D-CC2 — corpus stays in carvetrace-verify-python; consumers resolve via env var.
@@ -113,7 +113,7 @@ is left in place — the additive approach minimises blast radius on
 the working setup. The new wasm workflow checks out
 `carvetrace-verify-python` for fixtures.
 
-A separate "three-way agreement" tracker workflow in the onde meta-repo
+A separate "three-way agreement" tracker workflow in the carvetrace meta-repo
 would require cross-repo workflow_run triggers; deferred as
 out-of-scope for this prompt — both jobs running green on every push
 to their own repos is the equivalent invariant for v0.1.0.
@@ -294,7 +294,7 @@ Author: autonomous run, 2026-05-09.
 ## What landed
 
 - `src/canonical.rs` — D49 multi-party canonical preimage in Rust
-  (D-WASM-1). Mirrors `io.onde.protocol.chain.HashComputer.preimageMultiParty`
+  (D-WASM-1). Mirrors `io.carvetrace.protocol.chain.HashComputer.preimageMultiParty`
   + Python `preimage_multi_party` byte-for-byte. 8 unit tests cover
   vectors C, D, E from `multi-party-vectors.json` plus the D43.5
   byte-identity invariant under `MULTI_PARTY_NONE`.
@@ -309,7 +309,7 @@ Author: autonomous run, 2026-05-09.
 - `tests/multi_party_vectors.rs` + `tests/anchor_vectors.rs` —
   integration tests that read the JSON fixtures from the sibling
   `carvetrace-verify-python` checkout and exercise every vector.
-  Operator override via `ONDE_VERIFY_PYTHON=/path/to/repo` env var.
+  Operator override via `CARVETRACE_VERIFY_PYTHON=/path/to/repo` env var.
 
 ## Reconnaissance findings
 
@@ -367,7 +367,7 @@ lives in the new Rust integration tests). No regressions.
 
 ## Spec patch
 
-`docs/onde_technical_spec_v3.0.md` §7.3 deferral note replaced with
+`docs/carvetrace_technical_spec_v3.0.md` §7.3 deferral note replaced with
 the new closure prose; D49 + D50 Appendix B rows updated to
 reference D-WASM-1 / D-WASM-2; new D-WASM row added. Spec stays at
 v3.1.2 per prompt instructions ("no version bump" for §7.3
@@ -422,7 +422,7 @@ deploy trigger, no `git push`).
   verdict paths.
 - Conversion-CTA block (`<aside class="cta">`) added to `index.html`
   with three anchors: `#cta-spec` -> OWP spec, `#cta-brand` ->
-  onde.io, `#cta-witness` -> Witness commercial product (the
+  carvetrace.com, `#cta-witness` -> Witness commercial product (the
   conversion target). Restrained styling per D53.3.
 - `web/favicon.ico` was NOT generated. A favicon is creative work
   (a glyph design + multi-resolution rasterisation) outside the
@@ -442,7 +442,7 @@ Replaced the prior `deploy-verify-site.yml` with a 07.03-compliant
 version:
 
 - **Name + project**: `Deploy verify.carvetrace.com` / `projectName:
-  verify-onde-io`. The earlier draft pointed at `verify.carvetrace.com`
+  verify-carvetrace-io`. The earlier draft pointed at `verify.carvetrace.com`
   per the parent meta-repo; corrected to match the prompt's
   `verify.carvetrace.com` target.
 - **Triggers**: `push` on `main`/`master` filtered by paths
@@ -466,7 +466,7 @@ version:
 ## Phase 4 — Canary
 
 `tests/web/canary.js` — pure-Node script that loads the
-`tests/conformance/pkg-node/onde_verify_wasm.js` bundle and runs 7
+`tests/conformance/pkg-node/carvetrace_verify_wasm.js` bundle and runs 7
 fixtures (3 valid + 4 tampered axes: file_format, file_format,
 signature, producer_identity). Designed to fail fast in CI; the
 full 28-fixture conformance harness already exists at
@@ -474,7 +474,7 @@ full 28-fixture conformance harness already exists at
 
 Fixture resolution priority:
 
-1. `ONDE_FIXTURES_DIR` env var (workflow sets it to the sibling
+1. `CARVETRACE_FIXTURES_DIR` env var (workflow sets it to the sibling
    `carvetrace-verify-python/tests/corpus`).
 2. `../../../carvetrace-verify-python/tests/corpus/` sibling checkout
    (local dev convenience).
@@ -489,7 +489,7 @@ Local run output:
 
 ```
 verify.carvetrace.com deploy canary
-  pkg:      tests/conformance/pkg-node/onde_verify_wasm.js
+  pkg:      tests/conformance/pkg-node/carvetrace_verify_wasm.js
   fixtures: 7
   OK   V01-vector-a-genesis-single-leaf.ctp               verdict=PASS
   OK   V02-sample-payments-static-site-demo.ctp           verdict=PASS
@@ -515,7 +515,7 @@ img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self
 The prompt suggests `connect-src 'none'` for maximum lockdown.
 `'self'` is what the existing build ships (allowing the page to fetch
 its own static assets like the WASM bundle). `'none'` would block
-the page's own `import init from "./pkg/onde_verify_wasm.js"` fetch
+the page's own `import init from "./pkg/carvetrace_verify_wasm.js"` fetch
 and break the site. Documented in the index.html CSP comment.
 
 The `style-src 'self' 'unsafe-inline'` allowance covers both the
@@ -526,7 +526,7 @@ external scripts, no third-party fonts, no analytics.
 
 Three anchors per Phase 6 of the prompt:
 - `#cta-spec` (OWP spec) — curiosity-driven prospects.
-- `#cta-brand` (onde.io) — brand awareness.
+- `#cta-brand` (carvetrace.com) — brand awareness.
 - `#cta-witness` (Witness commercial product) — the conversion path.
 
 Stable IDs so a future analytics-free attribution surface (server-side
@@ -561,10 +561,10 @@ built artefact does not pollute the repo.
 
 ## SKIPPED — operator manual steps
 
-- **Phase 1** — onde.io domain registration, registrar selection,
+- **Phase 1** — carvetrace.com domain registration, registrar selection,
   apex DNS configuration, `verify.carvetrace.com` CNAME setup.
 - **Cloudflare account/project setup** — sign up for Cloudflare,
-  create a Pages project named `verify-onde-io`, generate an API
+  create a Pages project named `verify-carvetrace-io`, generate an API
   token scoped to Pages on that project, capture the account ID.
 - **GitHub secrets** — paste `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID` into the repository's Actions secrets.
@@ -582,7 +582,7 @@ built artefact does not pollute the repo.
 
 - The prompt asks for `web/carvetrace-verify-bg.wasm` in the bundle-size
   step (hyphenated). The actual artefact wasm-pack emits is
-  `web/pkg/onde_verify_wasm_bg.wasm` (underscored, namespaced). The
+  `web/pkg/carvetrace_verify_wasm_bg.wasm` (underscored, namespaced). The
   workflow uses the actual filename.
 - The prompt's example workflow checks out a single repo at the
   default `.` path; this workflow checks out into `carvetrace-verify-wasm/`
@@ -594,8 +594,8 @@ built artefact does not pollute the repo.
   page must fetch its own WASM bundle. The prompt's `'none'`
   guidance would break the site; documented in the HTML comment
   and above.
-- Conversion-CTA links point at `https://onde.io/witness` and
-  `https://github.com/aryamind-tech/onde/...`. These URLs may not
+- Conversion-CTA links point at `https://carvetrace.com/witness` and
+  `https://github.com/aryamind-tech/carvetrace/...`. These URLs may not
   resolve until the marketing site (prompt 10.01) and meta-repo
   rename land; the anchors are stable so they can be repointed
   without HTML changes when those URLs go live.

@@ -3,7 +3,7 @@
 Browser-side verifier for the CarveTrace witness-proof (`.ctp`) file format.
 Pure Rust, compiled to WebAssembly via `wasm-pack`.
 
-Forked from the upstream Onde verifier during the 2026-05-15 Onde→CarveTrace
+Forked from the upstream Carvetrace verifier during the 2026-05-15 Carvetrace→CarveTrace
 migration; the legacy OWP1 file magic was retired in the follow-on
 REBRAND.SHIP no-back-compat pass. The reader accepts CTP1 magic only.
 

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["Aryamind SARL"]
 license = "Apache-2.0"
-description = "Browser-side .ctp verifier for the CarveTrace witness-proof format. Pure Rust, compiled to WebAssembly. Forked from the upstream Onde verifier during the 2026-05-15 Onde→CarveTrace migration; OWP1 magic acceptance was dropped in the REBRAND.SHIP no-back-compat pass — reader accepts CTP1 only."
+description = "Browser-side .ctp verifier for the CarveTrace witness-proof format. Pure Rust, compiled to WebAssembly. Forked from the upstream Carvetrace verifier during the 2026-05-15 Carvetrace→CarveTrace migration; OWP1 magic acceptance was dropped in the REBRAND.SHIP no-back-compat pass — reader accepts CTP1 only."
 repository = "https://github.com/aryamind-tech/carvetrace-verify-wasm"
 
 # wasm-pack expects a [lib] target with cdylib + rlib so the crate produces a
