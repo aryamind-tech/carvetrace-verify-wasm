@@ -14,7 +14,7 @@ below. Every commit message follows the work-order subject lines verbatim.
 | 5 | `c549deb` | Add illustrative chain visualisation to evidence summary |
 | 6 | `76d49e5` | Bundle Inter + JetBrains Mono webfonts (self-hosted, no CDN) |
 | 7 | folded into Phase 8 | manual visual smoke deferred to operator |
-| 8 | _this commit_ | docs: SHIP_WASM_REDESIGN report |
+| 8 | `dcaff13` | docs: SHIP_WASM_REDESIGN report |
 
 ## Bundle size
 
