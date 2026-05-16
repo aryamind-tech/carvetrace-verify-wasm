@@ -2,8 +2,8 @@
 //
 // This file is the single source of truth for the .ctp format. Any
 // implementation that produces a conforming CtpWitnessProof message
-// is compatible with the CarveTrace verifier. Reproduced verbatim from the
-// CarveTrace technical specification, section T30, with the T31 analysis
+// is compatible with the Carvetrace verifier. Reproduced verbatim from the
+// Carvetrace technical specification, section T30, with the T31 analysis
 // extensions applied to ContractProof and ChainProof.
 //
 // Wire-level stability: field numbers are frozen. Add new fields with
@@ -12,7 +12,7 @@
 syntax = "proto3";
 package carvetrace.witness.v1;
 
-option java_package         = "io.carvetrace.verify.spec";
+option java_package         = "com.carvetrace.verify.spec";
 option java_multiple_files  = true;
 option java_outer_classname = "CtpWitnessProofProto";
 
@@ -58,6 +58,22 @@ message ChainProof {
   bool                    full_audit     = 4;  // true = from genesis, no compaction
   repeated CausalLink     causal_links   = 5;  // T31 §36.3 — optional, advisory
   CorroborationAnalysis   corroboration  = 6;  // T31 §36.1 — optional, advisory
+  // v0.2.5 (CARVETRACE.TSA.ANCHOR.IN.CHAIN) — summary of anchor events present in
+  // the chain range covered by this proof. The chain event payload is the
+  // existing carvetrace.protocol.lifecycle.ExternalTimeAnchor message (no new
+  // wire type — the work order's "TsaAnchorEvent" maps cleanly onto the
+  // existing schema). ChainProof surfaces the summary so verifiers can list
+  // anchors without re-walking every chain event.
+  repeated TsaAnchorSummary tsa_anchors  = 7;
+}
+
+// v0.2.5 — one anchor event's index entry. The full ExternalTimeAnchor token
+// is not duplicated here ; the verifier walks the chain to validate the token,
+// this is only the index.
+message TsaAnchorSummary {
+  uint64 seq                    = 1;  // chain position of the anchor event
+  uint64 anchored_at_hlc        = 2;  // HLC at moment of anchoring
+  string tsa_authority_subject  = 3;  // free-form TSA identifier (DigiCert/Sectigo/etc.)
 }
 
 message ProducerIdentity {
@@ -156,7 +172,7 @@ enum CausalAssessment {
 // higher index implies stronger joint testimony. This field is
 // advisory: a low index does not invalidate cryptographic
 // verification. The interpretation lives in
-// `io.carvetrace.verify.analysis.AnalysisInterpreter`.
+// `com.carvetrace.verify.analysis.AnalysisInterpreter`.
 message CorroborationAnalysis {
   int32                       corroboration_index   = 1;
   repeated string             corroborating_producers = 2;
