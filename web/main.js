@@ -21,6 +21,7 @@ const picker = document.getElementById("picker");
 const evidence = document.getElementById("evidence");
 const actions = document.getElementById("actions");
 const verdict = document.getElementById("verdict");
+const verdictIcon = document.getElementById("verdict-icon");
 const verdictLabel = document.getElementById("verdict-label");
 const verdictDetail = document.getElementById("verdict-detail");
 const headerBody = document.getElementById("header-body");
@@ -34,10 +35,10 @@ const printBtn = document.getElementById("print-pdf");
 const copyUrlBtn = document.getElementById("copy-url");
 const footerBuild = document.getElementById("footer-build");
 
-// D53.4 footer build identifier — pulled from the script's URL so a deploy
-// that adds a ?build=<sha> query string surfaces it for auditor
-// reproducibility. Falls back to "unknown" when the URL has no ?build= param,
-// which is what local file:// loads will see.
+// Footer build identifier — pulled from the script's URL so a deploy that
+// adds a ?build=<sha> query string surfaces it for auditor reproducibility.
+// Falls back to "unknown" when the URL has no ?build= param, which is what
+// local file:// loads will see.
 (function setBuildFooter() {
   try {
     const scriptEl = document.currentScript ||
@@ -152,14 +153,80 @@ function formatHlc(hlc) {
   }
 }
 
+// --------------------------------------------------------------------------
+// Design-system primitives
+// --------------------------------------------------------------------------
+
+// Inline SVG icons — sized 16x16 unless otherwise stated. Kept as raw markup
+// (rather than imported assets) because CSP forbids external resources and
+// the icon count is small enough that runtime cost is negligible.
+const SVG_ICONS = {
+  checkCircle:
+    '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<circle cx="8" cy="8" r="7" fill="#0a7c3a"/>' +
+    '<path d="M4.5 8.3l2.3 2.2 4.7-4.7" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' +
+    '</svg>',
+  xCircle:
+    '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<circle cx="8" cy="8" r="7" fill="#cf222e"/>' +
+    '<path d="M5.3 5.3l5.4 5.4M10.7 5.3l-5.4 5.4" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>' +
+    '</svg>',
+  triangleWarn:
+    '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<path d="M8 1.5l7 12H1z" fill="#9a6700"/>' +
+    '<rect x="7.25" y="5.5" width="1.5" height="4.5" fill="#ffffff"/>' +
+    '<rect x="7.25" y="11" width="1.5" height="1.5" fill="#ffffff"/>' +
+    '</svg>',
+  verdictCheck:
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="10.5" fill="#0a7c3a"/>' +
+    '<path d="M7 12.2l3.4 3.3 7-7" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' +
+    '</svg>',
+  verdictX:
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="10.5" fill="#cf222e"/>' +
+    '<path d="M8 8l8 8M16 8l-8 8" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>' +
+    '</svg>',
+  verdictWarn:
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<path d="M12 2.5l10.5 18h-21z" fill="#9a6700"/>' +
+    '<rect x="11.1" y="8.5" width="1.8" height="7" fill="#ffffff"/>' +
+    '<rect x="11.1" y="16.6" width="1.8" height="2" fill="#ffffff"/>' +
+    '</svg>',
+};
+
+// Render a PASS/FAIL/SKIP badge as inline SVG icon + label text. Returns an
+// HTMLSpanElement so the caller can append it directly into a list item.
+function renderCheckBadge(status) {
+  const span = document.createElement("span");
+  span.className = "check-badge";
+  let icon = SVG_ICONS.triangleWarn;
+  let label = "Skip";
+  let cls = "skip";
+  if (status === "PASS") {
+    icon = SVG_ICONS.checkCircle;
+    label = "Pass";
+    cls = "pass";
+  } else if (status === "FAIL") {
+    icon = SVG_ICONS.xCircle;
+    label = "Fail";
+    cls = "fail";
+  }
+  span.classList.add(cls);
+  // Build the badge via a template; the SVG markup is constant and trusted,
+  // the status label is constant per branch.
+  span.innerHTML = icon + '<span class="check-label">' + label + "</span>";
+  return span;
+}
+
+// Append a two-column evidence row. `valueHtml` is trusted internal markup
+// (built from sanitised strings or groupHex output); user-controlled fields
+// must go through rowAppendText instead.
 function rowAppend(tbody, label, valueHtml) {
   const tr = document.createElement("tr");
   const th = document.createElement("th");
   th.textContent = label;
   const td = document.createElement("td");
-  // valueHtml is trusted internal markup (we hand-build it from sanitized
-  // strings or from groupHex output); innerHTML is acceptable here. User-
-  // controlled fields go through textContent below.
   td.innerHTML = valueHtml;
   tr.appendChild(th);
   tr.appendChild(td);
@@ -177,29 +244,40 @@ function rowAppendText(tbody, label, valueText) {
   tbody.appendChild(tr);
 }
 
+// Render the verdict header — SVG icon + H2-styled label + supporting prose.
+function renderVerdict(r) {
+  // Reset state.
+  verdict.className = "verdict";
+  let verdictClass = "error";
+  let verdictIconMarkup = SVG_ICONS.verdictWarn;
+  let verdictLabelText = "ERROR";
+  let verdictDetailText = "Verification could not run to completion.";
+  if (r.result === "VERIFIED") {
+    verdictClass = "verified";
+    verdictIconMarkup = SVG_ICONS.verdictCheck;
+    verdictLabelText = "Verified";
+    verdictDetailText = "All cryptographic checks passed.";
+  } else if (r.result === "FAILED") {
+    verdictClass = "failed";
+    verdictIconMarkup = SVG_ICONS.verdictX;
+    verdictLabelText = "Failed";
+    verdictDetailText = r.failure
+      ? r.failure.reason
+      : "One or more cryptographic checks failed.";
+  } else {
+    verdictLabelText = "Error";
+  }
+  verdict.classList.add(verdictClass);
+  verdictIcon.innerHTML = verdictIconMarkup;
+  verdictLabel.textContent = verdictLabelText;
+  verdictDetail.textContent = verdictDetailText;
+}
+
 function renderEvidence(fileName, fileShaHex, r) {
   evidence.classList.add("shown");
   actions.classList.add("shown");
 
-  // Verdict banner.
-  verdict.className = "verdict";
-  let verdictClass = "error";
-  let verdictSymbol = "[!]";
-  let verdictTextDetail = "Verification could not run to completion.";
-  if (r.result === "VERIFIED") {
-    verdictClass = "verified";
-    verdictSymbol = "[+]";
-    verdictTextDetail = "All cryptographic checks passed.";
-  } else if (r.result === "FAILED") {
-    verdictClass = "failed";
-    verdictSymbol = "[!]";
-    verdictTextDetail = r.failure
-      ? r.failure.reason
-      : "One or more cryptographic checks failed.";
-  }
-  verdict.classList.add(verdictClass);
-  verdictLabel.textContent = verdictSymbol + " " + r.result;
-  verdictDetail.textContent = verdictTextDetail;
+  renderVerdict(r);
 
   // Header table.
   headerBody.innerHTML = "";
@@ -256,19 +334,17 @@ function renderEvidence(fileName, fileShaHex, r) {
     "(not exposed by browser verifier; run carvetrace-verify --summary pdf for full evidence)",
   );
 
-  // Cryptographic checks.
+  // Cryptographic checks — emitted as <li> entries with a name span on the
+  // left and a renderCheckBadge() result span on the right.
   checksBody.innerHTML = "";
   for (const [name, status] of Object.entries(r.checks || {})) {
-    const tr = document.createElement("tr");
-    const tdName = document.createElement("td");
-    tdName.textContent = name.replace(/_/g, " ");
-    const tdStatus = document.createElement("td");
-    tdStatus.className = "status-" + status.toLowerCase();
-    const symbol = status === "PASS" ? "[+]" : status === "FAIL" ? "[!]" : "[-]";
-    tdStatus.textContent = symbol + " " + status;
-    tr.appendChild(tdName);
-    tr.appendChild(tdStatus);
-    checksBody.appendChild(tr);
+    const li = document.createElement("li");
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "check-name";
+    nameSpan.textContent = name.replace(/_/g, " ");
+    li.appendChild(nameSpan);
+    li.appendChild(renderCheckBadge(status));
+    checksBody.appendChild(li);
   }
 
   // Failure attribution.
