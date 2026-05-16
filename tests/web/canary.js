@@ -126,7 +126,7 @@ const FALLBACK_FIXTURES = [
   {
     rel: "sample-payments-tampered.ctp",
     expected: "FAIL",
-    axis: "file_format",
+    axis: "signature",
   },
 ];
 
