@@ -54,14 +54,41 @@ fn hex_lit_decode(s: &str) -> Vec<u8> {
 }
 
 #[test]
-fn three_vectors_present_with_expected_ids() {
+fn six_vectors_present_with_expected_ids() {
+    // v0.2.x deferrals-complete : corpus extended from 3 to 6 vectors.
     let fx = load_fixture();
     let vectors = fx["vectors"].as_array().expect("vectors array");
-    assert_eq!(vectors.len(), 3, "expected 3 multi-party vectors");
+    assert_eq!(vectors.len(), 6, "expected 6 multi-party vectors");
     let ids: Vec<&str> = vectors.iter().map(|v| v["id"].as_str().unwrap()).collect();
     assert!(ids.contains(&"C-required-all-2-of-2"));
     assert!(ids.contains(&"D-threshold-3-of-5"));
     assert!(ids.contains(&"E-tampered-multisig-cosigner-bytefllip"));
+    assert!(ids.contains(&"F-required-all-3-of-3"));
+    assert!(ids.contains(&"G-tampered-missing-additional-signer"));
+    assert!(ids.contains(&"H-tampered-extra-additional-signer"));
+}
+
+#[test]
+#[allow(non_snake_case)]
+fn tampered_f_g_h_hashes_distinct() {
+    // G and H are tampered derivatives of F ; cross-impl detection works because the
+    // bytewise differences in additional_signers_count cascade through SHA-256.
+    let fx = load_fixture();
+    let vectors = fx["vectors"].as_array().expect("vectors array");
+    let mut f = "";
+    let mut g = "";
+    let mut h = "";
+    for v in vectors {
+        match v["id"].as_str().unwrap() {
+            "F-required-all-3-of-3" => f = v["expected_hash"].as_str().unwrap(),
+            "G-tampered-missing-additional-signer" => g = v["expected_hash"].as_str().unwrap(),
+            "H-tampered-extra-additional-signer" => h = v["expected_hash"].as_str().unwrap(),
+            _ => {}
+        }
+    }
+    assert_ne!(f, g);
+    assert_ne!(f, h);
+    assert_ne!(g, h);
 }
 
 #[test]
