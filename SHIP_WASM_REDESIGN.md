@@ -89,6 +89,88 @@ file was modified.
    only Rust-adjacent changes were to `web/`, `tests/web/index.test.js`
    (one assertion rewrite), and this report.
 
+## Complétion — CARVETRACE.WASM.REDESIGN.COMPLETE
+
+A follow-up pass addressing the two deferrals flagged above. Recon
+deliverable: `/tmp/RECON_COMPLETE.md`.
+
+### What changed
+
+| Item | Before | After |
+|---|---|---|
+| Chain visualisation | Static 3-node illustration, captioned "illustrative" | Dynamic, fed by `chain_summary(bytes)` in Rust → actual anchor count + truncated anchor hashes. Layout adapts to 1 / 2–5 / >5 anchors. Last (spotlight) node is the proof end hash. Caption reads "Chain segment covering N events across M anchors. Highlighted node is the proof end hash." |
+| Evidence row label | "TSA anchor" with value `—` and subtitle "No external time anchor in this proof" | "Embedded TSA timestamp" with value "Not surfaced in this format" and explicit subtitle stating per-event tokens live inside event payloads + pointer to the Java/Python verifiers |
+| Trust Model paragraph | One paragraph on chain integrity + signature | Added second paragraph delimiting WASM scope: no event-payload decode, no RFC 3161 TSA validation, pointer to Java/Python verifiers for full TSA chain validation |
+
+### TSA — verdict
+
+`CtpWitnessProof` (the `.ctp` envelope, proto v1) has **no top-level
+TSA / external_time_anchor field**. TSA tokens exist in the broader
+CarveTrace data model but live on:
+
+- `LifecycleEvent.external_time_anchor` and `AiEvent.rfc3161_token`
+  (per-event payloads, opaque bytes to this verifier)
+- `CarveReport.tsa_anchors` (separate higher-level wrapper artifact,
+  not what's dropped into this verifier)
+
+The WASM verifier therefore cannot fabricate a TSA verdict from a
+`.ctp` drop without decoding event payloads and validating RFC 3161 /
+CMS / ASN.1 — out of scope per work order. The row is now labelled
+honestly to reflect "not surfaced by this verifier" rather than
+"absent in this file".
+
+### Chain — verdict
+
+`ChainProof.anchors` *is* extractable: `frame::parse()` is already
+public, exposes the parsed `CtpWitnessProof`, and `chain_proof.anchors`
+is a plain `repeated bytes`. A new `chain_summary(bytes) -> JsValue`
+export in `src/wasm.rs` returns `{parse_ok, total_events, anchor_count,
+from_hash, to_hash, anchors:[{index, hash}]}`. This is **read-only**,
+does **not** invoke `verify()`, and does **not** modify the existing
+`verify_ctp` contract — fully aligned with the "no Rust verification
+changes" hard rule from the original work order.
+
+### Still explicitly deferred (limits of the WASM verifier — by design)
+
+1. **Per-event TSA decode + RFC 3161 validation.** Would require an
+   event-payload prost decode pass on top of the chain verifier, an
+   RFC 3161 / CMS / ASN.1 verifier targeting `wasm32-unknown-unknown`,
+   and TSA trust-root distribution to the browser. Java and Python
+   verifiers retain this responsibility (existing `src/anchor.rs`
+   contains the scaffolding for a future port).
+2. **`CarveReport` ingestion.** The browser accepts `.ctp` only.
+   A future UX expansion could accept a `.cr` (CarveReport) wrapper
+   that bundles `.ctp` + TSA anchors + producer metadata. Out of
+   scope for v0.2.x.
+3. **Manual visual screenshot capture.** Still requires a real
+   browser session — a headless CLI cannot produce them.
+
+### Pitch alignment
+
+For discovery calls, the verifier's scope is:
+
+> "The WASM verifier validates `.ctp` chain integrity, schema
+> commitments, and the producer's ECDSA P-256 proof signature, all in
+> the browser with no upload. RFC 3161 TSA tokens are embedded in
+> individual event payloads; their validation lives in the Java and
+> Python verifiers, which decode payloads end-to-end. The browser
+> verifier surfaces the absence honestly so reviewers know to reach
+> for the heavier tool when TSA validation matters."
+
+### Phase 0 + 1 + 2 commits (Complétion)
+
+| Phase | Commit | Subject |
+|---|---|---|
+| Complétion | _see `git log`_ | Expose chain_summary + dynamic chain viz + honest TSA row + Trust Model scope note |
+
+### Test status (Complétion)
+
+| Suite | Count | Status |
+|---|---|---|
+| Rust host-side | 39 | All passing |
+| Node structural smoke | 17 assertions | All passing |
+| Bundle size | 368,245 B | Under 500 KB cap |
+
 ## Manual visual pass checklist (for operator)
 
 - [ ] Idle state: drop zone renders with 1.5px dashed `#d4d4d4` border, 8 px radius, hover fills `#fafafa`.

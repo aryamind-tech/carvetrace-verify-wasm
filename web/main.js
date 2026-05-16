@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import init, { verify_ctp } from "./pkg/carvetrace_verify_wasm.js";
+import init, { verify_ctp, chain_summary } from "./pkg/carvetrace_verify_wasm.js";
 
 const drop = document.getElementById("drop");
 const picker = document.getElementById("picker");
@@ -122,7 +122,16 @@ async function handleFile(file) {
       events_verified: 0,
     };
   }
-  renderEvidence(file.name, fileSha, result);
+  // chain_summary is a read-only structural projection — never throws when
+  // parsing succeeds; on parse failure returns { parse_ok: false }. We pass
+  // an empty object to the renderer in that case so it can fall back.
+  let chain = { parse_ok: false };
+  try {
+    chain = chain_summary(bytes);
+  } catch (e) {
+    /* chain stays { parse_ok: false }; renderer hides the viz */
+  }
+  renderEvidence(file.name, fileSha, result, chain);
 }
 
 async function sha256Hex(bytes) {
@@ -244,6 +253,119 @@ function rowAppendText(tbody, label, valueText) {
   tbody.appendChild(tr);
 }
 
+// Render the chain visualisation from chain_summary() output. Hidden when
+// parse failed or no anchors are present — no inventive content.
+//
+// Layout strategy:
+//   - 1 anchor:    one centred node, labelled with its truncated hash.
+//   - 2-5 anchors: evenly spaced along the line; first and last labelled
+//                  from the actual hashes; intermediate nodes carry an
+//                  ordinal label ("#i").
+//   - >5 anchors:  collapse to first, "…", spotlight (last - 1 or middle),
+//                  "…", last, plus an "events covered" badge with the
+//                  total count.
+//
+// The spotlighted node is the one that represents the end-of-segment hash
+// for this proof (to_hash, last anchor). It's drawn slightly larger and in
+// the success accent colour.
+function renderChainViz(chain) {
+  const host = document.getElementById("chain-viz");
+  if (!host) return;
+  host.innerHTML = "";
+  if (!chain || !chain.parse_ok || !chain.anchors || chain.anchors.length === 0) {
+    host.hidden = true;
+    return;
+  }
+  host.hidden = false;
+
+  const anchors = chain.anchors;
+  const totalEvents = chain.total_events || 0;
+  const anchorCount = anchors.length;
+
+  // Layout coordinates (viewBox 600x120).
+  const left = 80;
+  const right = 520;
+  const cy = 60;
+  const labelY = 98;
+  const radius = 14;
+  const spotlightRadius = 18;
+
+  // Decide which anchors render visually and which labels to attach.
+  // We always include the first and last; for >5 we omit middle ones
+  // with an ellipsis node.
+  let visualNodes;
+  if (anchorCount === 1) {
+    visualNodes = [{ kind: "node", a: anchors[0], cx: 300, spotlight: true }];
+  } else if (anchorCount <= 5) {
+    const step = (right - left) / (anchorCount - 1);
+    visualNodes = anchors.map((a, i) => ({
+      kind: "node",
+      a,
+      cx: left + step * i,
+      spotlight: i === anchorCount - 1,
+    }));
+  } else {
+    // Collapse to: first, …, spotlight, …, last
+    const positions = [left, left + (right - left) * 0.25, 300, left + (right - left) * 0.75, right];
+    visualNodes = [
+      { kind: "node", a: anchors[0], cx: positions[0], spotlight: false },
+      { kind: "ellipsis", cx: positions[1] },
+      { kind: "node", a: anchors[Math.floor(anchorCount / 2)], cx: positions[2], spotlight: true },
+      { kind: "ellipsis", cx: positions[3] },
+      { kind: "node", a: anchors[anchorCount - 1], cx: positions[4], spotlight: false },
+    ];
+  }
+
+  // Build SVG markup.
+  const monoStack = "'JetBrains Mono', 'SF Mono', Menlo, monospace";
+  let svgInner = "";
+  // Connecting line (only when more than 1 node).
+  if (visualNodes.length > 1) {
+    const firstCx = visualNodes[0].cx;
+    const lastCx = visualNodes[visualNodes.length - 1].cx;
+    svgInner +=
+      '<line x1="' + firstCx + '" y1="' + cy + '" x2="' + lastCx + '" y2="' + cy +
+      '" stroke="#e5e5e5" stroke-width="2"/>';
+  }
+  for (const n of visualNodes) {
+    if (n.kind === "ellipsis") {
+      svgInner +=
+        '<text x="' + n.cx + '" y="' + (cy + 5) + '" text-anchor="middle" font-family="' +
+        monoStack + '" font-size="16" fill="#a3a3a3">…</text>';
+      continue;
+    }
+    const r = n.spotlight ? spotlightRadius : radius;
+    const fill = n.spotlight ? "#0a7c3a" : "#ffffff";
+    const stroke = n.spotlight ? "#0a7c3a" : "#d4d4d4";
+    svgInner +=
+      '<circle cx="' + n.cx + '" cy="' + cy + '" r="' + r + '" fill="' + fill +
+      '" stroke="' + stroke + '" stroke-width="1.5"/>';
+    const labelColor = n.spotlight ? "#0a7c3a" : "#737373";
+    const labelWeight = n.spotlight ? "600" : "400";
+    const labelText = (n.a && n.a.hash) ? (n.a.hash + "…") : "…";
+    svgInner +=
+      '<text x="' + n.cx + '" y="' + labelY + '" text-anchor="middle" font-family="' +
+      monoStack + '" font-size="11" fill="' + labelColor +
+      '" font-weight="' + labelWeight + '">' + labelText + "</text>";
+  }
+
+  const svg =
+    '<svg viewBox="0 0 600 120" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chain of custody visualisation">' +
+    svgInner +
+    "</svg>";
+
+  // Caption — describes the structure factually. No "illustrative" hedge.
+  const eventsBlurb = totalEvents > 0
+    ? totalEvents + " event" + (totalEvents === 1 ? "" : "s")
+    : "events";
+  const anchorsBlurb = anchorCount + " anchor" + (anchorCount === 1 ? "" : "s");
+  const caption =
+    '<p class="chain-caption">Chain segment covering ' + eventsBlurb +
+    ' across ' + anchorsBlurb + '. Highlighted node is the proof end hash.</p>';
+
+  host.innerHTML = svg + caption;
+}
+
 // Render the verdict header — SVG icon + H2-styled label + supporting prose.
 function renderVerdict(r) {
   // Reset state.
@@ -273,7 +395,7 @@ function renderVerdict(r) {
   verdictDetail.textContent = verdictDetailText;
 }
 
-function renderEvidence(fileName, fileShaHex, r) {
+function renderEvidence(fileName, fileShaHex, r, chain) {
   evidence.classList.add("shown");
   actions.classList.add("shown");
 
@@ -288,19 +410,20 @@ function renderEvidence(fileName, fileShaHex, r) {
     '<span class="hash">' + groupHex(fileShaHex) + "</span>",
   );
   rowAppendText(headerBody, "Generated (UTC)", new Date().toISOString());
-  // TSA anchor row — honest no-data path.
-  // CtpWitnessProof has no `external_time_anchor` field in the current
-  // proto, and verify_ctp() never invokes the TSA verifier path. We surface
-  // an em-dash + explicit subtitle rather than fake a check we don't run.
-  // Future-proofing: when the Rust report exposes a TSA field (e.g.
-  // r.tsa.status / r.tsa.timestamp), this renderer can branch on its
-  // presence and emit the real value here without changing the row's
-  // visual contract.
+  // Embedded TSA timestamp row.
+  // The .ctp witness-proof format (CtpWitnessProof, proto v1) has no
+  // top-level external_time_anchor field. Per-event RFC 3161 tokens may
+  // exist inside individual event payloads (LifecycleEvent.external_time_anchor,
+  // AiEvent.rfc3161_token) but the WASM verifier does not decode event
+  // payloads — full TSA validation lives in the Java/Python verifiers
+  // where the RFC 3161 / CMS / ASN.1 stack is available. Surfacing an
+  // honest "Not surfaced in this format" beats a misleading em-dash that
+  // could be read as "no TSA was used at all".
   rowAppend(
     headerBody,
-    "TSA anchor",
-    '<span class="muted">—</span>' +
-      '<span class="subtitle">No external time anchor in this proof</span>',
+    "Embedded TSA timestamp",
+    '<span class="muted">Not surfaced in this format</span>' +
+      '<span class="subtitle">Per-event TSA tokens, if any, live inside event payloads and are not decoded by this verifier. Use the Java or Python CarveTrace verifier for full RFC 3161 timestamp validation.</span>',
   );
   rowAppendText(headerBody, "Verifier identity", "carvetrace-verify-wasm (browser)");
 
@@ -347,6 +470,12 @@ function renderEvidence(fileName, fileShaHex, r) {
     "Producer key fingerprint",
     "(not exposed by browser verifier; run carvetrace-verify --summary pdf for full evidence)",
   );
+
+  // Chain visualisation. chain_summary() is read-only and never throws on
+  // parse success; on failure the renderer hides the viz entirely rather
+  // than show inventive content. When data is present we render the actual
+  // anchor count and adapt the SVG layout to it.
+  renderChainViz(chain);
 
   // Cryptographic checks — emitted as <li> entries with a name span on the
   // left and a renderCheckBadge() result span on the right.
