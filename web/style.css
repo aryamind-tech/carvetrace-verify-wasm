@@ -336,45 +336,62 @@ main.content {
   margin: 0 0 var(--space-4);
 }
 
-/* Verdict box */
+/* Verdict box — the dominant surface of the page. Sized so it visually
+ * weighs more than the surrounding cards: 120px min-height, 32x40 padding,
+ * 2px coloured border, tinted fill, 24px label. The SVG icon renders at
+ * 32x32 (overrides whatever intrinsic size the inline SVG declares). */
 .verdict {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-5) var(--space-6);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
+  gap: var(--space-3);
+  padding: 32px 40px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 12px;
+  background: #ffffff;
   margin: var(--space-4) 0 var(--space-6);
+  min-height: 120px;
+  justify-content: center;
 }
 .verdict-header {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 16px;
 }
-.verdict-icon { flex: 0 0 24px; line-height: 0; }
+.verdict-icon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  line-height: 0;
+}
+.verdict-icon svg {
+  width: 32px;
+  height: 32px;
+  display: block;
+}
 .verdict-label {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  line-height: 1.2;
 }
 .verdict-detail {
-  color: var(--color-fg-secondary);
-  font-size: 14px;
+  color: #333333;
+  font-size: 15px;
   line-height: 1.55;
+  font-weight: 400;
 }
 .verdict.verified {
-  border-color: #b7e4c7;
+  border-color: var(--color-success);
   background: var(--color-success-bg);
 }
 .verdict.verified .verdict-label { color: var(--color-success); }
 .verdict.failed {
-  border-color: #fecaca;
+  border-color: var(--color-error);
   background: var(--color-error-bg);
 }
 .verdict.failed .verdict-label { color: var(--color-error); }
 .verdict.error {
-  border-color: #fde68a;
+  border-color: var(--color-warning);
   background: var(--color-warning-bg);
 }
 .verdict.error .verdict-label { color: var(--color-warning); }
