@@ -256,18 +256,21 @@ function rowAppendText(tbody, label, valueText) {
 // Render the chain visualisation from chain_summary() output. Hidden when
 // parse failed or no anchors are present — no inventive content.
 //
-// Layout strategy:
-//   - 1 anchor:    one centred node, labelled with its truncated hash.
-//   - 2-5 anchors: evenly spaced along the line; first and last labelled
-//                  from the actual hashes; intermediate nodes carry an
-//                  ordinal label ("#i").
-//   - >5 anchors:  collapse to first, "…", spotlight (last - 1 or middle),
-//                  "…", last, plus an "events covered" badge with the
-//                  total count.
-//
-// The spotlighted node is the one that represents the end-of-segment hash
-// for this proof (to_hash, last anchor). It's drawn slightly larger and in
-// the success accent colour.
+// Editorial spec (Phase 6):
+//   - viewBox 600x160, breathing room around circles + labels
+//   - circle diameter 24px (radius 12) for non-spotlight, 28px (radius 14)
+//     for spotlight; spotlight gets an outer ring at 30% opacity for
+//     extra weight
+//   - lines 2px stroke, #d4d4d4
+//   - spotlight: fill #0d4f4f (brand teal), stroke #0d4f4f
+//   - non-spotlight: fill #fff, stroke #999, stroke-width 1.5
+//   - hash labels: 11px JetBrains Mono, gray #737373
+//   - spotlight label: hash + secondary "Verified event" in accent
+//   - chain length > 5: 5 circles with the spotlight centred, plus
+//     "… X events before" / "… Y events after" textual ellipsis labels
+//   - chain length == 1: single centred spotlight circle, "Single-event
+//     chain" caption
+//   - caption: "Chain of N events. Spotlighted event verified above."
 function renderChainViz(chain) {
   const host = document.getElementById("chain-viz");
   const card = document.getElementById("chain-viz-card");
@@ -284,87 +287,148 @@ function renderChainViz(chain) {
   const anchors = chain.anchors;
   const totalEvents = chain.total_events || 0;
   const anchorCount = anchors.length;
+  // chain_summary now ships spotlighted_index; fall back to last-anchor
+  // if a legacy payload arrives without it.
+  const spotIndex = (typeof chain.spotlighted_index === "number" && chain.spotlighted_index >= 0)
+    ? chain.spotlighted_index
+    : (anchorCount - 1);
 
-  // Layout coordinates (viewBox 600x120).
+  // Layout coordinates (viewBox 600x160 — taller for label breathing room).
+  const VB_W = 600;
+  const VB_H = 160;
   const left = 80;
   const right = 520;
-  const cy = 60;
-  const labelY = 98;
-  const radius = 14;
-  const spotlightRadius = 18;
+  const cy = 70;          // centre line slightly above middle to leave room for two label lines
+  const labelY = 108;     // primary hash label
+  const subLabelY = 128;  // optional "Verified event" line on the spotlight
+  const radius = 12;
+  const spotlightRadius = 14;
 
-  // Decide which anchors render visually and which labels to attach.
-  // We always include the first and last; for >5 we omit middle ones
-  // with an ellipsis node.
+  // Brand palette
+  const ACCENT = "#0d4f4f";
+  const LINE = "#d4d4d4";
+  const RING_BORDER = "#999999";
+  const LABEL_GRAY = "#737373";
+
+  // Choose which anchors render visually and where each sits.
   let visualNodes;
+  let leadingHidden = 0;   // count of real anchors collapsed before the visible window
+  let trailingHidden = 0;  // count of real anchors collapsed after the visible window
   if (anchorCount === 1) {
-    visualNodes = [{ kind: "node", a: anchors[0], cx: 300, spotlight: true }];
+    visualNodes = [{
+      kind: "node",
+      a: anchors[0],
+      cx: VB_W / 2,
+      spotlight: true,
+      singleChain: true,
+    }];
   } else if (anchorCount <= 5) {
     const step = (right - left) / (anchorCount - 1);
     visualNodes = anchors.map((a, i) => ({
       kind: "node",
       a,
       cx: left + step * i,
-      spotlight: i === anchorCount - 1,
+      spotlight: i === spotIndex,
     }));
   } else {
-    // Collapse to: first, …, spotlight, …, last
-    const positions = [left, left + (right - left) * 0.25, 300, left + (right - left) * 0.75, right];
-    visualNodes = [
-      { kind: "node", a: anchors[0], cx: positions[0], spotlight: false },
-      { kind: "ellipsis", cx: positions[1] },
-      { kind: "node", a: anchors[Math.floor(anchorCount / 2)], cx: positions[2], spotlight: true },
-      { kind: "ellipsis", cx: positions[3] },
-      { kind: "node", a: anchors[anchorCount - 1], cx: positions[4], spotlight: false },
-    ];
+    // > 5 anchors: show 5 circles with spotlight centred on spotIndex.
+    // The visible window is { spotIndex-2, spotIndex-1, spotIndex,
+    // spotIndex+1, spotIndex+2 } clamped to valid indices, with the
+    // collapse counts surfaced as textual ellipsis labels.
+    const half = 2;
+    let start = spotIndex - half;
+    let end = spotIndex + half;
+    if (start < 0) {
+      end += -start;
+      start = 0;
+    }
+    if (end > anchorCount - 1) {
+      start -= (end - (anchorCount - 1));
+      end = anchorCount - 1;
+    }
+    if (start < 0) start = 0;
+    const visibleCount = end - start + 1; // up to 5
+    const step = (right - left) / (visibleCount - 1);
+    leadingHidden = start;
+    trailingHidden = (anchorCount - 1) - end;
+    visualNodes = [];
+    for (let i = start; i <= end; i++) {
+      visualNodes.push({
+        kind: "node",
+        a: anchors[i],
+        cx: left + step * (i - start),
+        spotlight: i === spotIndex,
+      });
+    }
   }
 
-  // Build SVG markup.
   const monoStack = "'JetBrains Mono', 'SF Mono', Menlo, monospace";
   let svgInner = "";
-  // Connecting line (only when more than 1 node).
+
+  // Connecting line — single straight line under the row of circles.
   if (visualNodes.length > 1) {
     const firstCx = visualNodes[0].cx;
     const lastCx = visualNodes[visualNodes.length - 1].cx;
     svgInner +=
       '<line x1="' + firstCx + '" y1="' + cy + '" x2="' + lastCx + '" y2="' + cy +
-      '" stroke="#e5e5e5" stroke-width="2"/>';
+      '" stroke="' + LINE + '" stroke-width="2"/>';
   }
-  for (const n of visualNodes) {
-    if (n.kind === "ellipsis") {
-      svgInner +=
-        '<text x="' + n.cx + '" y="' + (cy + 5) + '" text-anchor="middle" font-family="' +
-        monoStack + '" font-size="16" fill="#a3a3a3">…</text>';
-      continue;
-    }
-    const r = n.spotlight ? spotlightRadius : radius;
-    const fill = n.spotlight ? "#0a7c3a" : "#ffffff";
-    const stroke = n.spotlight ? "#0a7c3a" : "#d4d4d4";
+
+  // "Leading" / "trailing" ellipsis labels (only when collapsed).
+  if (leadingHidden > 0) {
+    const txt = "… " + leadingHidden + " event" + (leadingHidden === 1 ? "" : "s") + " before";
     svgInner +=
-      '<circle cx="' + n.cx + '" cy="' + cy + '" r="' + r + '" fill="' + fill +
-      '" stroke="' + stroke + '" stroke-width="1.5"/>';
-    const labelColor = n.spotlight ? "#0a7c3a" : "#737373";
+      '<text x="' + (left - 8) + '" y="' + (cy + 4) + '" text-anchor="end" font-family="' +
+      monoStack + '" font-size="11" fill="' + LABEL_GRAY + '">' + txt + '</text>';
+  }
+  if (trailingHidden > 0) {
+    const txt = "… " + trailingHidden + " event" + (trailingHidden === 1 ? "" : "s") + " after";
+    svgInner +=
+      '<text x="' + (right + 8) + '" y="' + (cy + 4) + '" text-anchor="start" font-family="' +
+      monoStack + '" font-size="11" fill="' + LABEL_GRAY + '">' + txt + '</text>';
+  }
+
+  // Draw circles + hash labels.
+  for (const n of visualNodes) {
+    if (n.spotlight) {
+      // Outer ring at 30% opacity for visual weight.
+      svgInner +=
+        '<circle cx="' + n.cx + '" cy="' + cy + '" r="' + (spotlightRadius + 6) +
+        '" fill="' + ACCENT + '" fill-opacity="0.18" stroke="none"/>';
+      svgInner +=
+        '<circle cx="' + n.cx + '" cy="' + cy + '" r="' + spotlightRadius +
+        '" fill="' + ACCENT + '" stroke="' + ACCENT + '" stroke-width="2"/>';
+    } else {
+      svgInner +=
+        '<circle cx="' + n.cx + '" cy="' + cy + '" r="' + radius +
+        '" fill="#ffffff" stroke="' + RING_BORDER + '" stroke-width="1.5"/>';
+    }
+    const labelColor = n.spotlight ? ACCENT : LABEL_GRAY;
     const labelWeight = n.spotlight ? "600" : "400";
-    const labelText = (n.a && n.a.hash) ? (n.a.hash + "…") : "…";
+    const labelText = (n.a && n.a.hash) ? n.a.hash : "—";
     svgInner +=
       '<text x="' + n.cx + '" y="' + labelY + '" text-anchor="middle" font-family="' +
       monoStack + '" font-size="11" fill="' + labelColor +
-      '" font-weight="' + labelWeight + '">' + labelText + "</text>";
+      '" font-weight="' + labelWeight + '">' + labelText + '</text>';
+    if (n.spotlight) {
+      const subText = n.singleChain ? "Single-event chain" : "Verified event";
+      svgInner +=
+        '<text x="' + n.cx + '" y="' + subLabelY + '" text-anchor="middle" font-family="' +
+        monoStack + '" font-size="10" fill="' + ACCENT + '" font-weight="500">' + subText + '</text>';
+    }
   }
 
   const svg =
-    '<svg viewBox="0 0 600 120" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chain of custody visualisation">' +
+    '<svg viewBox="0 0 ' + VB_W + ' ' + VB_H + '" preserveAspectRatio="xMidYMid meet" ' +
+    'role="img" aria-label="Chain of events visualisation">' +
     svgInner +
-    "</svg>";
+    '</svg>';
 
-  // Caption — describes the structure factually. No "illustrative" hedge.
-  const eventsBlurb = totalEvents > 0
-    ? totalEvents + " event" + (totalEvents === 1 ? "" : "s")
-    : "events";
-  const anchorsBlurb = anchorCount + " anchor" + (anchorCount === 1 ? "" : "s");
+  // Caption — factual, no "illustrative" hedge.
+  const eventsBlurb = totalEvents + " event" + (totalEvents === 1 ? "" : "s");
   const caption =
-    '<p class="chain-caption">Chain segment covering ' + eventsBlurb +
-    ' across ' + anchorsBlurb + '. Highlighted node is the proof end hash.</p>';
+    '<p class="chain-caption">Chain of ' + eventsBlurb +
+    '. Spotlighted event verified above.</p>';
 
   host.innerHTML = svg + caption;
 }
