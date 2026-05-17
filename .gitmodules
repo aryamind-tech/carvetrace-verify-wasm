@@ -1,0 +1,3 @@
+[submodule "trust-roots"]
+	path = trust-roots
+	url = git@github.com:aryamind-tech/carvetrace-trust-roots.git

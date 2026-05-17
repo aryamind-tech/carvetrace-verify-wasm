@@ -1,0 +1,191 @@
+// CarveTrace — CTP Evidence Envelope (CARVETRACE.EVIDENCE.UPGRADE Slice A).
+//
+// This proto defines the OUTER envelope of a .ctp file, format_version = 2.
+// The CTP1 magic prefix is preserved (hard rule from EVIDENCE.UPGRADE).
+//
+// Conceptual model:
+//
+//   [4 bytes magic = "CTP1"] [CBOR header] [Protobuf payload : CtpEnvelope]
+//
+// The envelope wraps:
+//   - chain        : the canonical, signed witness-proof bytes (the existing
+//                    CtpWitnessProof, serialised). Opaque at envelope level
+//                    so the envelope can evolve without touching the
+//                    canonical preimage covered by the chain signatures.
+//   - signatures   : one or more ECDSA-P256 signatures over `chain`. The
+//                    legacy single-signer `CtpWitnessProof.proof_signature`
+//                    field is DEPRECATED for format_version >= 2; new
+//                    producers MUST emit envelope-level signatures.
+//   - threshold    : optional K-of-N policy. Absent => exactly one
+//                    signature required, with no role constraint.
+//   - signer_chain : X.509 leaf-first DER chain identifying the producer
+//                    key. Verifier walks to a trust anchor in a bundled
+//                    trust store (Mozilla CA + eIDAS QTSP roots).
+//   - tsa_token    : optional RFC 3161 TimeStampToken DER, with
+//                    messageImprint == SHA-256(serialised CtpEnvelope
+//                    fields 1..6 [excluding tsa_token and trust_model
+//                    themselves]). Verifier validates against bundled
+//                    TSA trust roots.
+//   - trust_model  : producer-declared expectations the verifier matches
+//                    against. Lets a producer mark a proof "expects eIDAS
+//                    qualified TSA" so verifiers can downgrade verdict
+//                    when the declaration isn't satisfied.
+//
+// CANONICAL PREIMAGE for envelope-level signatures:
+//   sha256(chain) — the chain bytes themselves are the message imprint.
+//   No re-canonicalisation at envelope level. This is the byte-identity
+//   guarantee that lets the inner CtpWitnessProof keep its existing chain
+//   hashing untouched (anti-pattern from EVIDENCE.UPGRADE work order:
+//   "Ne pas changer le canonical preimage du chain hashing").
+//
+// CANONICAL PREIMAGE for tsa_token messageImprint:
+//   sha256( serialise(CtpEnvelope with fields { magic, format_version,
+//   chain, signatures, threshold_policy, signer_chain }) ) — i.e. the
+//   envelope minus tsa_token and trust_model. Allows the TSA token to be
+//   added after the producer signs and before the file is written, without
+//   re-signing.
+//
+// Wire-level stability: field numbers are frozen. Add new fields with new
+// numbers; never reuse or renumber existing ones.
+
+syntax = "proto3";
+package com.carvetrace.proto.envelope;
+
+option java_package         = "com.carvetrace.protocol.envelope.proto";
+option java_multiple_files  = true;
+option java_outer_classname = "CtpEnvelopeProto";
+
+// =====================================================================
+// CtpEnvelope — top-level .ctp envelope, format_version = 2
+// =====================================================================
+message CtpEnvelope {
+  // ASCII "CTP1" (0x43 0x54 0x50 0x31). Always 4 bytes, never empty.
+  // Duplicated from the file's 4-byte magic prefix for self-description
+  // when the envelope is extracted from its outer frame.
+  bytes magic = 1;
+
+  // Envelope format version. 2 for this work order; 1 was implicit on the
+  // legacy CtpWitnessProof flow. format_version 1 envelopes do NOT use
+  // this proto — they are read directly as CtpWitnessProof.
+  uint32 format_version = 2;
+
+  // Canonical bytes of the inner witness-proof structure (the existing
+  // CtpWitnessProof from carvetrace-verify/proto/ctp_witness_proof.proto,
+  // serialised). Opaque at envelope level: the envelope verifier does not
+  // decode this — it hashes it for signature/TSA imprint and delegates
+  // decode to the chain verifier.
+  bytes chain = 3;
+
+  // One or more ECDSA-P256 signatures over sha256(chain). Order is
+  // producer first, then any co-signers; verifier does not depend on order
+  // for threshold satisfaction but renders this order in the verdict.
+  repeated Signature signatures = 4;
+
+  // Optional K-of-N threshold policy. When absent, exactly one signature
+  // is required (signers_count >= 1). When present, signers_count must
+  // satisfy min_signers AND every entry in required_roles must appear in
+  // the signer set.
+  ThresholdPolicy threshold_policy = 5;
+
+  // X.509 certificate chain identifying the *producer* signer (the first
+  // entry in signatures). leaf-first, root-last. Verifier validates this
+  // chain to a trust anchor in the bundled trust store. Co-signers, if
+  // any, identify themselves via their signer_id; their chains are not
+  // carried in this envelope in format_version 2 (deferred to a future
+  // format version once the use case is concrete).
+  CertificateChain signer_chain = 6;
+
+  // Optional RFC 3161 TimeStampToken (DER). messageImprint is
+  // sha256( serialise(this CtpEnvelope with tsa_token and trust_model
+  // cleared) ). Verified against bundled TSA trust roots.
+  bytes tsa_token = 7;
+
+  // Producer-declared expectations the verifier matches against.
+  TrustModel trust_model = 8;
+
+  // Reserved range — future evolution. Do NOT add fields outside 9..127
+  // without renumbering the reserved range and updating downstream
+  // implementations.
+  reserved 100 to 127;
+}
+
+// =====================================================================
+// Signature — one ECDSA-P256 signature over the chain bytes
+// =====================================================================
+message Signature {
+  // Opaque signer identifier. Implementations typically use the SHA-256
+  // fingerprint of the SubjectPublicKeyInfo DER of the signing key. Free-
+  // form bytes; verifier compares for equality only.
+  bytes signer_id = 1;
+
+  // ECDSA-P256 signature value (DER-encoded). Verified against the
+  // signer's public key (looked up in signer_chain for the producer,
+  // out-of-band for co-signers in format_version 2).
+  bytes signature_value = 2;
+
+  // Role this signer attests in. Examples:
+  //   "producer"  — the entity producing the events (always present, 1st)
+  //   "auditor"   — an independent auditor co-signing
+  //   "customer"  — the customer co-signing for receipt
+  //   "regulator" — a regulator co-signing for supervised review
+  // Free-form string so deployment-specific roles are possible; the
+  // ThresholdPolicy.required_roles matches by exact string equality.
+  string signer_role = 3;
+
+  // HLC at which this signer applied their signature. Strictly monotonic
+  // across the signers slice for a given envelope. Used for forensic
+  // ordering only — does not affect cryptographic verification.
+  uint64 signed_at_hlc = 4;
+
+  reserved 100 to 127;
+}
+
+// =====================================================================
+// ThresholdPolicy — K-of-N + required roles
+// =====================================================================
+message ThresholdPolicy {
+  // Minimum number of signatures required for threshold_met. Must be >= 1.
+  uint32 min_signers = 1;
+
+  // Roles that MUST be present in the signer set. Empty list means no
+  // role constraint (only min_signers matters).
+  repeated string required_roles = 2;
+
+  reserved 100 to 127;
+}
+
+// =====================================================================
+// CertificateChain — leaf-first X.509 DER chain
+// =====================================================================
+message CertificateChain {
+  // X.509 certificates in DER form, leaf-first, root-last. The root MAY
+  // be omitted if it's known to be in the verifier's trust store (most
+  // common case). Empty list is invalid for a producer-signed envelope.
+  repeated bytes certs_der = 1;
+
+  reserved 100 to 127;
+}
+
+// =====================================================================
+// TrustModel — producer declarations about trust expectations
+// =====================================================================
+message TrustModel {
+  // Required TSA authority strength. Values:
+  //   "qualified-eidas" — token MUST be from an eIDAS-qualified QTSP
+  //   "rfc3161-only"    — token MUST be valid RFC 3161, no qualification
+  //                        requirement
+  //   "none"            — no TSA requirement (tsa_token may be absent)
+  // Verifier emits a WARNING (verdict still VERIFIED) when this is set
+  // and the actual TSA doesn't satisfy it; never a hard FAILED.
+  string tsa_authority_required = 1;
+
+  // Required X.509 trust level. Values:
+  //   "eidas-qualified" — leaf cert MUST be issued by an eIDAS-qualified CA
+  //   "public-ca"       — leaf cert MUST chain to a Mozilla-trusted root
+  //   "private-ca"      — leaf cert MUST chain to a trust anchor included
+  //                        in the verifier's PRIVATE trust store (operator-
+  //                        configured)
+  string x509_trust_level = 2;
+
+  reserved 100 to 127;
+}

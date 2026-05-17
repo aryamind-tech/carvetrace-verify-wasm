@@ -32,6 +32,13 @@ pub mod report;
 pub mod canonical;
 pub mod anchor;
 
+// Slice D: envelope (format_version=2) verifier. Mirrors the Java
+// `com.carvetrace.verify.envelope` package + the Python
+// `carvetrace_verify.envelope` package field-for-field. The cross-impl
+// byte-identity harness on .ctp fixtures asserts all three implementations
+// emit the same verdict JSON.
+pub mod envelope;
+
 /// Generated Protobuf types — `CtpWitnessProof`, `ProofSubject`, etc. — under
 /// the path the .proto file declares (`carvetrace.witness.v1`, the canonical
 /// schema namespace, preserved across the Carvetrace→CarveTrace rename). Re-
@@ -39,6 +46,14 @@ pub mod anchor;
 /// `carvetrace_verify_wasm::spec::CtpWitnessProof`.
 pub mod spec {
     include!(concat!(env!("OUT_DIR"), "/carvetrace.witness.v1.rs"));
+}
+
+/// Generated Protobuf types for `CtpEnvelope` (format_version=2 outer envelope).
+/// The `.proto` file is copied from `carvetrace-protocol` into `proto/` and
+/// compiled at build time. Module path matches the proto's `package`
+/// declaration: `com.carvetrace.proto.envelope`.
+pub mod envelope_proto {
+    include!(concat!(env!("OUT_DIR"), "/com.carvetrace.proto.envelope.rs"));
 }
 
 // The wasm module exposes both the host-side pure-Rust core

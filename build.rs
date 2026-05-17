@@ -18,11 +18,12 @@ fn main() {
     // Generated `.rs` lands under `OUT_DIR` and is `include!`d from `src/lib.rs`.
     config
         .compile_protos(
-            &["proto/ctp_witness_proof.proto"],
+            &["proto/ctp_witness_proof.proto", "proto/ctp_envelope.proto"],
             &["proto"],
         )
-        .expect("prost-build should compile ctp_witness_proof.proto");
+        .expect("prost-build should compile ctp_witness_proof.proto + ctp_envelope.proto");
 
     println!("cargo:rerun-if-changed=proto/ctp_witness_proof.proto");
     println!("cargo:rerun-if-changed=proto/ctp_header.proto");
+    println!("cargo:rerun-if-changed=proto/ctp_envelope.proto");
 }

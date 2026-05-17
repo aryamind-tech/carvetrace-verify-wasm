@@ -38,6 +38,19 @@ base64 = "0.22"
 # Ergonomic error enums.
 thiserror = "1"
 
+# Slice D — envelope verifier deps. x509-parser handles X.509 cert field
+# extraction (subject DN, issuer DN, SPKI, validity window, EKU). It's
+# `#![no_std]`-friendly with the default `validate` feature off. We use it
+# for FIELD extraction only — path validation is hand-rolled against the
+# bundled trust roots (Python verifier does the same; rustls-webpki was
+# evaluated and rejected as too heavy for the 800 KB cap once combined
+# with the parser stack).
+x509-parser = { version = "0.16", default-features = false }
+# JSON serialisation for the verdict (cross-impl byte-identity surface).
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+# Timestamp formatting per design doc §3.3 (chrono with wasmbind).
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+
 # Optional WASM-only deps. wasm-pack flips the `wasm` feature.
 wasm-bindgen = { version = "0.2", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
