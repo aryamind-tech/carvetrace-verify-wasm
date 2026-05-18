@@ -31,6 +31,7 @@ pub mod verifier;
 pub mod report;
 pub mod canonical;
 pub mod anchor;
+pub mod ai_act;
 
 // Slice D: envelope (format_version=2) verifier. Mirrors the Java
 // `com.carvetrace.verify.envelope` package + the Python
