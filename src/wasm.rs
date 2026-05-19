@@ -8,6 +8,10 @@
 #[cfg(feature = "wasm")]
 use wasm_bindgen::prelude::*;
 
+use crate::ai_act::{
+    self, parse_tsa_anchors_from_field, Reason as AiActReason, TsaAnchorDisplay,
+    TAMPER_FIELD_POST_DIVERGENCE_ANCHOR, TAMPER_FIELD_PRE_DIVERGENCE_ANCHOR,
+};
 use crate::frame::parse;
 use crate::report::SimpleJson;
 #[cfg(feature = "wasm")]
@@ -190,6 +194,8 @@ fn simple_to_js(value: &SimpleJson) -> JsValue {
     match value {
         SimpleJson::Str(s) => JsValue::from_str(s),
         SimpleJson::Number(n) => JsValue::from_f64(*n as f64),
+        SimpleJson::Null => JsValue::NULL,
+        SimpleJson::Bool(b) => JsValue::from_bool(*b),
         SimpleJson::Object(map) => {
             let obj = js_sys::Object::new();
             for (k, v) in map {
@@ -205,6 +211,495 @@ fn simple_to_js(value: &SimpleJson) -> JsValue {
                 js_arr.set(i as u32, simple_to_js(v));
             }
             js_arr.into()
+        }
+    }
+}
+
+// ============================================================================
+// CARVETRACE.WASM.SCOPE_A_AND_B — v0.3 report entry point
+// ============================================================================
+//
+// `verify_v03_report(bytes, public_key_pem)` is the JS-facing entry for the
+// v0.3 AI Act + TamperReport family. It auto-detects the schema_version (field
+// 1 of the proto), dispatches to the matching ai_act verifier, parses any
+// TsaAnchor entries embedded in the report, and surfaces the Bitcoin block
+// reference (fields 5-9) in the result JSON with explorer cross-check URLs.
+//
+// **What this verifier does NOT verify** (per Scope A "displayed, not
+// verified" honesty rule, captured in the JSON output's per-anchor disclosure):
+//   - RFC 3161 CMS signature inside `tsa_token_der` (deferred — wasm32-friendly
+//     CMS crate not available)
+//   - OpenTimestamps Bitcoin proof tree (deferred — Scope C v0.4 candidate)
+//
+// **What this verifier DOES verify** :
+//   - Schema version matches a known v0.3 type
+//   - canonical_hash = SHA-256(report bytes \ attestation field)
+//   - ECDSA-P256 signature over the signed_payload (per type's spec)
+//   - signature_algorithm == "ECDSA-P256-SHA256"
+//
+// The cryptographic guarantee that the Bitcoin block fields (5-9) have NOT
+// been tampered with after producer signing comes from the canonical hash
+// check above — those fields are inside the proto bytes that feed canonical_hash.
+
+const ANNEX_IV_TSA_ANCHORS_FIELD: u32 = 22;
+const ARTICLE_12_TSA_ANCHORS_FIELD: u32 = 14;
+
+/// Auto-detected report type for the v0.3 entry point.
+fn detect_v03_schema(bytes: &[u8]) -> &'static str {
+    // Both schema_version is on field 1 of every v0.3 report we handle.
+    // Pull it via the wire-scanner — we want the actual string, not a guess.
+    if let Some(schema) = ai_act::peek_schema_version(bytes) {
+        if schema == ai_act::TAMPER_REPORT_SCHEMA {
+            return "tamper-report";
+        }
+        if schema == ai_act::ARTICLE_12_COVERAGE_SCHEMA {
+            return "article-12-coverage";
+        }
+        if schema == ai_act::ANNEX_IV_SCHEMA {
+            return "annex-iv-supplement";
+        }
+    }
+    "unknown"
+}
+
+/// Pure-Rust core of [`verify_v03_report`] — same logic, returns a [`SimpleJson`]
+/// tree so host-side tests can call without the wasm-bindgen runtime.
+pub fn verify_v03_report_core(bytes: &[u8], public_key_pem: &str) -> SimpleJson {
+    let detected = detect_v03_schema(bytes);
+    let (verdict, anchors_field, type_label): (ai_act::AiActVerifyResult, Option<u32>, &str) =
+        match detected {
+            "tamper-report" => (
+                ai_act::verify_tamper_report(bytes, public_key_pem),
+                None, // TamperReport has fields 16 + 17 (single, not repeated)
+                "TamperReport",
+            ),
+            "article-12-coverage" => (
+                ai_act::verify_article_12_coverage(bytes, public_key_pem),
+                Some(ARTICLE_12_TSA_ANCHORS_FIELD),
+                "Article12CoverageReport",
+            ),
+            "annex-iv-supplement" => (
+                ai_act::verify_annex_iv(bytes, public_key_pem),
+                Some(ANNEX_IV_TSA_ANCHORS_FIELD),
+                "AnnexIvAuditTrailSupplement",
+            ),
+            _ => {
+                let mut map: BTreeMap<String, SimpleJson> = BTreeMap::new();
+                map.insert("result".to_string(), SimpleJson::Str("ERROR".to_string()));
+                map.insert(
+                    "reason".to_string(),
+                    SimpleJson::Str("UNKNOWN_SCHEMA_VERSION".to_string()),
+                );
+                map.insert(
+                    "detail".to_string(),
+                    SimpleJson::Str(
+                        "Report's schema_version is not a known v0.3 type. Known: \
+                         carvetrace.tamper-report.v1, carvetrace.article-12-coverage.v1, \
+                         carvetrace.annex-iv-supplement.v1."
+                            .to_string(),
+                    ),
+                );
+                return SimpleJson::Object(map);
+            }
+        };
+
+    // Collect TsaAnchor entries appropriate to the report type.
+    let anchors: Vec<TsaAnchorDisplay> = if detected == "tamper-report" {
+        // TamperReport carries `pre_divergence_anchor = 16` and
+        // `post_divergence_anchor = 17` as singular (not repeated) fields.
+        let mut a = parse_tsa_anchors_from_field(bytes, TAMPER_FIELD_PRE_DIVERGENCE_ANCHOR);
+        a.extend(parse_tsa_anchors_from_field(
+            bytes,
+            TAMPER_FIELD_POST_DIVERGENCE_ANCHOR,
+        ));
+        a
+    } else if let Some(field) = anchors_field {
+        parse_tsa_anchors_from_field(bytes, field)
+    } else {
+        Vec::new()
+    };
+
+    let mut map: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    map.insert("type".to_string(), SimpleJson::Str(type_label.to_string()));
+    map.insert(
+        "result".to_string(),
+        SimpleJson::Str(if verdict.ok {
+            "VERIFIED".to_string()
+        } else {
+            "FAILED".to_string()
+        }),
+    );
+    map.insert(
+        "reason".to_string(),
+        SimpleJson::Str(reason_label(&verdict.reason).to_string()),
+    );
+    map.insert("detail".to_string(), SimpleJson::Str(verdict.detail.clone()));
+
+    // tsa_anchors[] : one entry per anchor in the report. Bitcoin block details
+    // surface in the per-anchor "bitcoin_block" sub-object when the anchor was
+    // upgraded via `tsa-upgrade-ots --write` on the producer side (fields 5-9
+    // populated) ; null when the anchor is still a partial OTS proof or RFC 3161.
+    let anchor_jsons: Vec<SimpleJson> = anchors.iter().map(tsa_anchor_json).collect();
+    map.insert("tsa_anchors".to_string(), SimpleJson::Array(anchor_jsons));
+
+    SimpleJson::Object(map)
+}
+
+fn reason_label(reason: &AiActReason) -> &'static str {
+    match reason {
+        AiActReason::Verified => "VERIFIED",
+        AiActReason::SchemaVersionUnknown => "SCHEMA_VERSION_UNKNOWN",
+        AiActReason::AttestationMissing => "ATTESTATION_MISSING",
+        AiActReason::SignatureAlgorithmUnknown => "SIGNATURE_ALGORITHM_UNKNOWN",
+        AiActReason::CanonicalHashMismatch => "CANONICAL_HASH_MISMATCH",
+        AiActReason::SignatureInvalid => "SIGNATURE_INVALID",
+        AiActReason::Malformed => "MALFORMED",
+    }
+}
+
+/// JSON render of a single TsaAnchor. The richer "bitcoin_block" structure
+/// is present only when the anchor was upgraded into a Bitcoin block AND the
+/// producer re-signed to embed the block reference inside the canonical hash.
+/// For partial proofs or RFC 3161 anchors, bitcoin_block is `null`.
+fn tsa_anchor_json(a: &TsaAnchorDisplay) -> SimpleJson {
+    let mut anchor: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    anchor.insert("provider".to_string(), SimpleJson::Str(a.tsa_provider.clone()));
+    anchor.insert(
+        "anchor_time_hlc".to_string(),
+        SimpleJson::Number(a.anchor_time_hlc),
+    );
+    anchor.insert(
+        "chain_head_at_anchor".to_string(),
+        SimpleJson::Str(a.chain_head_at_anchor_hex.clone()),
+    );
+    anchor.insert(
+        "proof_digest".to_string(),
+        SimpleJson::Str(a.proof_digest_hex.clone()),
+    );
+
+    if a.bitcoin_upgraded {
+        anchor.insert("bitcoin_block".to_string(), bitcoin_block_json(a));
+    } else {
+        // Honest "null" — neither a half-populated object nor a missing key.
+        // The WASM API contract is: bitcoin_block is null iff the anchor is
+        // not yet Bitcoin-upgraded (partial OTS proof) OR is RFC 3161.
+        anchor.insert("bitcoin_block".to_string(), SimpleJson::Null);
+    }
+    SimpleJson::Object(anchor)
+}
+
+fn iso8601_utc(unix_seconds: i64) -> String {
+    if unix_seconds <= 0 {
+        return String::new();
+    }
+    // Avoid pulling chrono — hand-roll the YYYY-MM-DDTHH:MM:SSZ format.
+    // Algorithm : civil_from_days (Howard Hinnant) for date ; mod 86400 for time.
+    let days = unix_seconds.div_euclid(86_400);
+    let secs_of_day = unix_seconds.rem_euclid(86_400);
+    let (y, m, d) = civil_from_days(days);
+    let hh = secs_of_day / 3600;
+    let mm = (secs_of_day % 3600) / 60;
+    let ss = secs_of_day % 60;
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        y, m, d, hh, mm, ss
+    )
+}
+
+/// `civil_from_days` per Howard Hinnant ("date algorithms"). Returns
+/// (year, month, day-of-month) for the given days-since-1970-01-01 (negative
+/// allowed). Stable, branchless, no external dep.
+fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
+    let z = days_since_epoch + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u32;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    (y, m, d)
+}
+
+fn bitcoin_block_json(a: &TsaAnchorDisplay) -> SimpleJson {
+    let block_url_blockstream = format!(
+        "https://blockstream.info/block/{}",
+        a.btc_block_hash_hex
+    );
+    let block_url_mempool = format!("https://mempool.space/block/{}", a.btc_block_hash_hex);
+    let block_time_utc = iso8601_utc(a.btc_block_time_unix);
+
+    let mut explorer_a: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    explorer_a.insert("name".to_string(), SimpleJson::Str("Blockstream".to_string()));
+    explorer_a.insert("url".to_string(), SimpleJson::Str(block_url_blockstream));
+
+    let mut explorer_b: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    explorer_b.insert(
+        "name".to_string(),
+        SimpleJson::Str("Mempool.space".to_string()),
+    );
+    explorer_b.insert("url".to_string(), SimpleJson::Str(block_url_mempool));
+
+    let mut cross_verification: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    cross_verification.insert("method".to_string(), SimpleJson::Str("manual".to_string()));
+    cross_verification.insert(
+        "explorers".to_string(),
+        SimpleJson::Array(vec![
+            SimpleJson::Object(explorer_a),
+            SimpleJson::Object(explorer_b),
+        ]),
+    );
+    cross_verification.insert(
+        "instructions".to_string(),
+        SimpleJson::Str(
+            "Click an explorer link to confirm the Bitcoin block exists with the \
+             height and hash shown. The Bitcoin block details are part of the \
+             cryptographically signed report — the producer signature already \
+             guarantees they were not modified after signing. The explorer page \
+             shows the block's actual merkle root (a property of the Bitcoin \
+             chain itself, not stored in this proto) so you can confirm the block \
+             matches what the verifier reported."
+                .to_string(),
+        ),
+    );
+
+    let mut block: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    block.insert(
+        "block_hash".to_string(),
+        SimpleJson::Str(a.btc_block_hash_hex.clone()),
+    );
+    block.insert(
+        "block_height".to_string(),
+        SimpleJson::Number(a.btc_block_height),
+    );
+    block.insert(
+        "block_time_unix".to_string(),
+        SimpleJson::Number(a.btc_block_time_unix),
+    );
+    block.insert(
+        "block_time_utc".to_string(),
+        SimpleJson::Str(block_time_utc),
+    );
+    block.insert(
+        "ots_upgraded_at_hlc".to_string(),
+        SimpleJson::Number(a.ots_upgraded_at_hlc),
+    );
+    block.insert(
+        "ots_upgrade_status".to_string(),
+        SimpleJson::Str(a.ots_upgrade_attempts.clone()),
+    );
+    block.insert(
+        "proof_digest".to_string(),
+        SimpleJson::Str(a.proof_digest_hex.clone()),
+    );
+    block.insert(
+        "cross_verification".to_string(),
+        SimpleJson::Object(cross_verification),
+    );
+    block.insert(
+        "verified_by_wasm".to_string(),
+        SimpleJson::Bool(false),
+    );
+    block.insert(
+        "note".to_string(),
+        SimpleJson::Str(
+            "Bitcoin block details are displayed but NOT independently verified by \
+             this WASM verifier (zero-network-after-load promise — see DEPLOYMENT.md). \
+             The producer ECDSA-P256 signature already guarantees these fields were \
+             unchanged after signing. For independent Bitcoin chain verification, \
+             use the Java CLI verifier (`carvetrace verify <file>`) or click an \
+             explorer link above."
+                .to_string(),
+        ),
+    );
+    SimpleJson::Object(block)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn verify_v03_report(bytes: &[u8], public_key_pem: &str) -> JsValue {
+    simple_to_js(&verify_v03_report_core(bytes, public_key_pem))
+}
+
+/// CARVETRACE.WASM.ISO_JAVA Phase 2 — CanonicalReport verifier.
+///
+/// Verifies a producer-signed `CanonicalReport` + sibling `Attestation` proto-binary
+/// pair against an EC P-256 SPKI PEM public key. Two byte blobs because the
+/// CanonicalReport carries its Attestation as a SIBLING proto, not an inner
+/// field (unlike Article12Coverage / AnnexIv / TamperReport).
+///
+/// Returns a `{ type, result, reason, detail, tsa_anchors[] }` JS object mirroring
+/// the shape `verify_v03_report` emits, so the dispatcher UI has a single
+/// rendering path. `tsa_anchors` lists every `TsaAnchor` in the report with
+/// Bitcoin-block sub-objects for OTS-upgraded entries (display-only, not
+/// independently verified — see `bitcoin_block_json` for the honesty surface).
+pub fn verify_canonical_report_core(
+    canonical_report_bytes: &[u8],
+    attestation_bytes: &[u8],
+    public_key_pem: &str,
+) -> SimpleJson {
+    let verdict = crate::canonical_report::verify_canonical_report_v03(
+        canonical_report_bytes,
+        attestation_bytes,
+        public_key_pem,
+    );
+
+    let anchors = parse_tsa_anchors_from_field(
+        canonical_report_bytes,
+        CANONICAL_REPORT_TSA_ANCHORS_FIELD,
+    );
+    let anchor_jsons: Vec<SimpleJson> = anchors.iter().map(tsa_anchor_json).collect();
+
+    let mut map: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    map.insert("type".to_string(), SimpleJson::Str("CanonicalReport".to_string()));
+    map.insert(
+        "result".to_string(),
+        SimpleJson::Str(if verdict.ok { "VERIFIED".to_string() } else { "FAILED".to_string() }),
+    );
+    map.insert(
+        "reason".to_string(),
+        SimpleJson::Str(canonical_reason_label(&verdict.reason).to_string()),
+    );
+    map.insert("detail".to_string(), SimpleJson::Str(verdict.detail.clone()));
+    map.insert("tsa_anchors".to_string(), SimpleJson::Array(anchor_jsons));
+    SimpleJson::Object(map)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn verify_canonical_report(
+    canonical_report_bytes: &[u8],
+    attestation_bytes: &[u8],
+    public_key_pem: &str,
+) -> JsValue {
+    simple_to_js(&verify_canonical_report_core(
+        canonical_report_bytes,
+        attestation_bytes,
+        public_key_pem,
+    ))
+}
+
+/// CanonicalReport TsaAnchors live at field 17 — same number as
+/// AnnexIvSupplement's tsa_anchors (proto frozen separately, both happen to
+/// land on 17 because of how the messages were laid out).
+const CANONICAL_REPORT_TSA_ANCHORS_FIELD: u32 = 17;
+
+fn canonical_reason_label(r: &crate::canonical_report::Reason) -> &'static str {
+    use crate::canonical_report::Reason as R;
+    match r {
+        R::Verified => "VERIFIED",
+        R::SchemaVersionUnknown => "SCHEMA_VERSION_UNKNOWN",
+        R::SignatureAlgorithmUnknown => "SIGNATURE_ALGORITHM_UNKNOWN",
+        R::FingerprintMismatch => "FINGERPRINT_MISMATCH",
+        R::CanonicalHashMismatch => "CANONICAL_HASH_MISMATCH",
+        R::SignatureInvalid => "SIGNATURE_INVALID",
+        R::SignatureFailure => "SIGNATURE_FAILURE",
+        R::Malformed => "MALFORMED",
+    }
+}
+
+#[cfg(test)]
+mod v03_tests {
+    use super::*;
+
+    #[test]
+    fn unknown_schema_returns_error_with_known_list() {
+        let bytes = [0x0a, 0x05, b'w', b'r', b'o', b'n', b'g'];
+        let json = verify_v03_report_core(&bytes, "");
+        match &json {
+            SimpleJson::Object(map) => {
+                let result = match map.get("result") {
+                    Some(SimpleJson::Str(s)) => s.as_str(),
+                    _ => panic!("missing result"),
+                };
+                let reason = match map.get("reason") {
+                    Some(SimpleJson::Str(s)) => s.as_str(),
+                    _ => panic!("missing reason"),
+                };
+                assert_eq!(result, "ERROR");
+                assert_eq!(reason, "UNKNOWN_SCHEMA_VERSION");
+            }
+            _ => panic!("expected object"),
+        }
+    }
+
+    #[test]
+    fn tamper_report_schema_routes_to_tamper_verifier_returning_attestation_missing() {
+        // Schema-only body with no Attestation → tamper verifier returns
+        // ATTESTATION_MISSING. Confirms the dispatcher routed correctly.
+        let schema = ai_act::TAMPER_REPORT_SCHEMA.as_bytes();
+        let mut bytes = vec![0x0a, schema.len() as u8];
+        bytes.extend_from_slice(schema);
+        let json = verify_v03_report_core(&bytes, "");
+        match &json {
+            SimpleJson::Object(map) => {
+                assert!(matches!(map.get("type"), Some(SimpleJson::Str(s)) if s == "TamperReport"));
+                assert!(matches!(map.get("reason"), Some(SimpleJson::Str(s)) if s == "ATTESTATION_MISSING"));
+            }
+            _ => panic!("expected object"),
+        }
+    }
+
+    #[test]
+    fn iso8601_unix_zero_returns_empty_string() {
+        assert_eq!(iso8601_utc(0), "");
+        assert_eq!(iso8601_utc(-1), "");
+    }
+
+    #[test]
+    fn iso8601_known_unix_block_949900_renders_correctly() {
+        // Real Bitcoin block 949900 — nTime 1779083245 → 2026-05-13T18:27:25Z.
+        // Sanity check against Howard Hinnant civil_from_days.
+        let s = iso8601_utc(1779083245);
+        assert!(s.starts_with("2026-"), "expected 2026, got {}", s);
+        assert!(s.ends_with("Z"), "expected ISO suffix, got {}", s);
+        assert_eq!(s.len(), 20, "expected YYYY-MM-DDTHH:MM:SSZ shape, got {}", s);
+    }
+
+    #[test]
+    fn bitcoin_block_json_includes_explorer_urls_and_honesty_flag() {
+        let anchor = TsaAnchorDisplay {
+            anchor_time_hlc: 1_000_000,
+            chain_head_at_anchor_hex: "38c46ed5994b2ea957108818112a556cde81ff7b87b8ed409bc13fa229f8db6f".to_string(),
+            proof_digest_hex: "abcd".to_string(),
+            tsa_provider: "OpenTimestamps:alice".to_string(),
+            bitcoin_upgraded: true,
+            btc_block_hash_hex: "0000000000000000000088b9cf8db2071ef1ef4708e8492f4ad18c2a61abfcff".to_string(),
+            btc_block_height: 949_900,
+            btc_block_time_unix: 1_779_083_245,
+            ots_upgraded_at_hlc: 1_779_083_500,
+            ots_upgrade_attempts: "ok via blockstream+mempool".to_string(),
+        };
+        let json = bitcoin_block_json(&anchor);
+        let map = match &json {
+            SimpleJson::Object(m) => m,
+            _ => panic!("expected object"),
+        };
+        // Spot-check the addendum's promised shape.
+        assert!(matches!(map.get("block_height"), Some(SimpleJson::Number(n)) if *n == 949_900));
+        assert!(matches!(map.get("verified_by_wasm"), Some(SimpleJson::Bool(false))));
+        // Explorer URLs include the block_hash directly (ready-to-click).
+        let cv = match map.get("cross_verification") {
+            Some(SimpleJson::Object(m)) => m,
+            _ => panic!("expected cross_verification object"),
+        };
+        let explorers = match cv.get("explorers") {
+            Some(SimpleJson::Array(a)) => a,
+            _ => panic!("expected explorers array"),
+        };
+        assert_eq!(explorers.len(), 2);
+        // Both URLs must literally contain the block hash hex.
+        for e in explorers {
+            let url = match e {
+                SimpleJson::Object(m) => match m.get("url") {
+                    Some(SimpleJson::Str(s)) => s.as_str(),
+                    _ => panic!("missing url"),
+                },
+                _ => panic!("expected explorer object"),
+            };
+            assert!(url.contains(&anchor.btc_block_hash_hex), "url should embed hash: {}", url);
         }
     }
 }

@@ -32,6 +32,9 @@ pub mod report;
 pub mod canonical;
 pub mod anchor;
 pub mod ai_act;
+pub mod retention_proof;
+pub mod range_completeness;
+pub mod canonical_report;
 
 // Slice D: envelope (format_version=2) verifier. Mirrors the Java
 // `com.carvetrace.verify.envelope` package + the Python

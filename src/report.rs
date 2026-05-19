@@ -166,6 +166,11 @@ pub enum SimpleJson {
     Number(i64),
     Object(BTreeMap<String, SimpleJson>),
     Array(Vec<SimpleJson>),
+    // CARVETRACE.WASM.SCOPE_A_AND_B — honest JSON semantics for the v0.3
+    // entry point's bitcoin_block field (null when no Bitcoin upgrade) and
+    // the verified_by_wasm honesty flag (true/false, not 0/1).
+    Null,
+    Bool(bool),
 }
 
 #[derive(Default)]
