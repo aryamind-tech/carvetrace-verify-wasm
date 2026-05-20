@@ -328,18 +328,39 @@ fn simple_to_js(value: &SimpleJson) -> JsValue {
 const ANNEX_IV_TSA_ANCHORS_FIELD: u32 = 22;
 const ARTICLE_12_TSA_ANCHORS_FIELD: u32 = 14;
 
-/// Auto-detected report type for the v0.3 entry point.
+/// Auto-detected report type for the report verifier entry point.
+///
+/// CARVETRACE.V04.REBRAND — the v0.4 rebrand renamed two proto types AND their
+/// schema_version strings :
+///   Article12CoverageReport      ↔ AiEvidenceCoverageReport  (article-12-coverage.v1 ↔ ai-evidence-coverage.v1)
+///   AnnexIvAuditTrailSupplement  ↔ AiDecisionAuditReport     (annex-iv-supplement.v1 ↔ ai-decision-audit.v1)
+/// Proto field numbers were preserved across the rename, so the existing
+/// `verify_article_12_coverage` / `verify_annex_iv` verification logic is
+/// byte-identical against either schema. This dispatcher routes BOTH strings
+/// to the same verifier.
+///
+/// Pre-fix versions of the WASM verifier rejected v0.4 schema strings as
+/// `SchemaVersionUnknown`, silently breaking bundle attestation verification
+/// on verify.carvetrace.com. Fixed by accepting all 4 strings (2 v0.3 legacy +
+/// 2 v0.4 generic-naming). Mirrors the Java `AiEvidenceCoverageReportVerifier`
+/// + `AiDecisionAuditVerifier` dual-schema acceptance.
 fn detect_v03_schema(bytes: &[u8]) -> &'static str {
-    // Both schema_version is on field 1 of every v0.3 report we handle.
+    // schema_version is on field 1 of every report we handle.
     // Pull it via the wire-scanner — we want the actual string, not a guess.
     if let Some(schema) = ai_act::peek_schema_version(bytes) {
         if schema == ai_act::TAMPER_REPORT_SCHEMA {
             return "tamper-report";
         }
-        if schema == ai_act::ARTICLE_12_COVERAGE_SCHEMA {
+        // v0.3 legacy OR v0.4 generic-naming for the same Article 12 / AI Evidence
+        // Coverage wire type.
+        if schema == ai_act::ARTICLE_12_COVERAGE_SCHEMA
+            || schema == ai_act::AI_EVIDENCE_COVERAGE_SCHEMA
+        {
             return "article-12-coverage";
         }
-        if schema == ai_act::ANNEX_IV_SCHEMA {
+        // v0.3 legacy OR v0.4 generic-naming for the same Annex IV / AI Decision
+        // Audit wire type.
+        if schema == ai_act::ANNEX_IV_SCHEMA || schema == ai_act::AI_DECISION_AUDIT_SCHEMA {
             return "annex-iv-supplement";
         }
     }

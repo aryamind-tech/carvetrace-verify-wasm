@@ -234,6 +234,14 @@ fn ecdsa_verify(
 
 pub const ARTICLE_12_COVERAGE_SCHEMA: &str = "carvetrace.article-12-coverage.v1";
 
+/// CARVETRACE.V04.REBRAND — v0.4 generic-naming schema for the same wire type
+/// ({@code AiEvidenceCoverageReport}, formerly {@code Article12CoverageReport}).
+/// Proto field numbers preserved across the rename, so verification logic is
+/// byte-identical between the two schemas — only the dispatcher needs to accept
+/// either string. Mirrors the Java {@code AiEvidenceCoverageReportVerifier}
+/// which accepts both {@code SCHEMA_VERSION_LEGACY_V03} + {@code SCHEMA_VERSION_V04}.
+pub const AI_EVIDENCE_COVERAGE_SCHEMA: &str = "carvetrace.ai-evidence-coverage.v1";
+
 const ART12_FIELD_SCHEMA_VERSION: u32 = 1;
 const ART12_FIELD_GENERATED_AT_HLC: u32 = 2;
 const ART12_FIELD_PERIOD_FROM_HLC: u32 = 4;
@@ -246,10 +254,18 @@ pub fn verify_article_12_coverage(report_bytes: &[u8], public_key_pem: &str) -> 
         Err(e) => return AiActVerifyResult::err(Reason::Malformed, format!("report wire scan: {e}")),
     };
     let schema = pick_string(&fields, ART12_FIELD_SCHEMA_VERSION).unwrap_or("");
-    if schema != ARTICLE_12_COVERAGE_SCHEMA {
+    // v0.4 schema acceptance : the rebrand renamed the proto type
+    // Article12CoverageReport → AiEvidenceCoverageReport. Field numbers preserved,
+    // so the rest of this verifier works byte-identically against either schema
+    // string. Accept both so the WASM verifier matches the Java
+    // AiEvidenceCoverageReportVerifier's dual-schema acceptance.
+    if schema != ARTICLE_12_COVERAGE_SCHEMA && schema != AI_EVIDENCE_COVERAGE_SCHEMA {
         return AiActVerifyResult::err(
             Reason::SchemaVersionUnknown,
-            format!("expected {} got {}", ARTICLE_12_COVERAGE_SCHEMA, schema),
+            format!(
+                "expected {} or {} got {}",
+                ARTICLE_12_COVERAGE_SCHEMA, AI_EVIDENCE_COVERAGE_SCHEMA, schema
+            ),
         );
     }
     let att_bytes = match pick_bytes(&fields, ART12_FIELD_ATTESTATION) {
@@ -297,6 +313,11 @@ pub fn verify_article_12_coverage(report_bytes: &[u8], public_key_pem: &str) -> 
 
 pub const ANNEX_IV_SCHEMA: &str = "carvetrace.annex-iv-supplement.v1";
 
+/// CARVETRACE.V04.REBRAND — v0.4 generic-naming schema for the same wire type
+/// ({@code AiDecisionAuditReport}, formerly {@code AnnexIvAuditTrailSupplement}).
+/// Same dual-schema acceptance pattern as Article 12 ↔ AI Evidence Coverage.
+pub const AI_DECISION_AUDIT_SCHEMA: &str = "carvetrace.ai-decision-audit.v1";
+
 const ANNEX_FIELD_SCHEMA_VERSION: u32 = 1;
 const ANNEX_FIELD_GENERATED_AT_HLC: u32 = 3;
 const ANNEX_FIELD_ATTESTATION: u32 = 23;
@@ -308,10 +329,14 @@ pub fn verify_annex_iv(supplement_bytes: &[u8], public_key_pem: &str) -> AiActVe
         Err(e) => return AiActVerifyResult::err(Reason::Malformed, format!("wire scan: {e}")),
     };
     let schema = pick_string(&fields, ANNEX_FIELD_SCHEMA_VERSION).unwrap_or("");
-    if schema != ANNEX_IV_SCHEMA {
+    // v0.4 schema acceptance (same pattern as Article 12 ↔ AI Evidence Coverage above).
+    if schema != ANNEX_IV_SCHEMA && schema != AI_DECISION_AUDIT_SCHEMA {
         return AiActVerifyResult::err(
             Reason::SchemaVersionUnknown,
-            format!("expected {} got {}", ANNEX_IV_SCHEMA, schema),
+            format!(
+                "expected {} or {} got {}",
+                ANNEX_IV_SCHEMA, AI_DECISION_AUDIT_SCHEMA, schema
+            ),
         );
     }
     let att_bytes = match pick_bytes(&fields, ANNEX_FIELD_ATTESTATION) {
