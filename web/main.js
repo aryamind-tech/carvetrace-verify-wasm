@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import init, { verify_ctp, chain_summary } from "./pkg/carvetrace_verify_wasm.js";
+import init, { verify_ctp, chain_summary, detect_input_type } from "./pkg/carvetrace_verify_wasm.js";
+import { verifyBundle } from "./bundle_verifier.js";
 
 const drop = document.getElementById("drop");
 const picker = document.getElementById("picker");
@@ -104,10 +105,44 @@ copyUrlBtn.addEventListener("click", async () => {
   }
 });
 
+// CARVETRACE.V04.VERIFIER_BRANDING Phase 05 — public-key + bundle handling.
+const pubkeyInput = document.getElementById("pubkey-input");
+const pubkeyPicker = document.getElementById("pubkey-picker");
+const bundleResultPanel = document.getElementById("bundle-result");
+const ctpEvidencePanel = document.getElementById("evidence");
+
+if (pubkeyPicker) {
+  pubkeyPicker.addEventListener("change", async () => {
+    if (!pubkeyPicker.files.length) return;
+    const text = await pubkeyPicker.files[0].text();
+    pubkeyInput.value = text;
+  });
+}
+
 async function handleFile(file) {
   await wasmReady;
   const buffer = await file.arrayBuffer();
   const bytes = new Uint8Array(buffer);
+
+  // CARVETRACE.V04.VERIFIER_BRANDING Phase 05 — dispatch on magic bytes.
+  // The WASM `detect_input_type` is the authority ; filename extension is a
+  // hint we don't trust.
+  let inputType = "unknown";
+  try {
+    inputType = detect_input_type(bytes);
+  } catch (e) {
+    /* fall through to legacy verify_ctp path which has its own error reporting */
+  }
+
+  if (inputType === "bundle_zip") {
+    await handleBundleFile(file, bytes);
+    return;
+  }
+
+  // Legacy .ctp / unknown path : same as before Phase 05.
+  if (bundleResultPanel) bundleResultPanel.hidden = true;
+  if (ctpEvidencePanel) ctpEvidencePanel.hidden = false;
+
   const fileSha = await sha256Hex(bytes);
   let result;
   try {
@@ -132,6 +167,159 @@ async function handleFile(file) {
     /* chain stays { parse_ok: false }; renderer hides the viz */
   }
   renderEvidence(file.name, fileSha, result, chain);
+}
+
+async function handleBundleFile(file, bytes) {
+  // Hide the .ctp evidence panel ; show the bundle panel.
+  if (ctpEvidencePanel) ctpEvidencePanel.hidden = true;
+  if (bundleResultPanel) bundleResultPanel.hidden = false;
+
+  // Public key sourcing : either operator-pasted/dropped in the textarea, OR
+  // self-contained from the bundle's verification/public-key.pem (extracted
+  // post-parse below). We try operator-supplied first ; if empty, fall back.
+  let publicKeyPem = (pubkeyInput?.value ?? "").trim();
+  if (!publicKeyPem) {
+    publicKeyPem = await extractPublicKeyFromBundle(bytes);
+  }
+  if (!publicKeyPem) {
+    renderBundleVerdict({
+      overallVerified: false,
+      checks: [],
+      failures: [
+        "no public key supplied and verification/public-key.pem absent from bundle." +
+          " Paste the producer's PEM in the public-key field above and re-drop the bundle.",
+      ],
+      manifestObject: null,
+      entries: [],
+    });
+    return;
+  }
+
+  let verdict;
+  try {
+    verdict = await verifyBundle(bytes, publicKeyPem);
+  } catch (e) {
+    verdict = {
+      overallVerified: false,
+      checks: [],
+      failures: [`bundle verification threw: ${e?.message ?? e}`],
+      manifestObject: null,
+      entries: [],
+    };
+  }
+  renderBundleVerdict(verdict);
+}
+
+async function extractPublicKeyFromBundle(zipBytes) {
+  // Lightweight pre-parse to extract verification/public-key.pem so the user
+  // doesn't need to manually paste it for self-contained bundles. We reuse
+  // the same minimal ZIP reader path by importing through bundle_verifier ;
+  // here we do a cheap-and-dirty linear scan for the PEM directly inside
+  // the ZIP byte buffer to avoid double-parsing.
+  const PEM_HEADER = "-----BEGIN PUBLIC KEY-----";
+  const PEM_FOOTER = "-----END PUBLIC KEY-----";
+  // Linear ASCII scan — the PEM block is small and unique enough that this
+  // is faster than a full ZIP parse for this hot path.
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  // Decode in chunks to handle large bundles efficiently. For typical bundle
+  // sizes (a few hundred KB to a few MB) a single decode is fine.
+  const text = decoder.decode(zipBytes);
+  const startIdx = text.indexOf(PEM_HEADER);
+  if (startIdx < 0) return null;
+  const endIdx = text.indexOf(PEM_FOOTER, startIdx);
+  if (endIdx < 0) return null;
+  return text.substring(startIdx, endIdx + PEM_FOOTER.length);
+}
+
+function renderBundleVerdict(verdict) {
+  const banner = document.getElementById("bundle-verdict-banner");
+  const icon = document.getElementById("bundle-verdict-icon");
+  const label = document.getElementById("bundle-verdict-label");
+  const detail = document.getElementById("bundle-verdict-detail");
+  const checksList = document.getElementById("bundle-checks-list");
+  const failuresBlock = document.getElementById("bundle-failures-block");
+  const failuresList = document.getElementById("bundle-failures-list");
+  const deferredBlock = document.getElementById("bundle-deferred-block");
+  const filesBody = document.getElementById("bundle-files-tbody");
+
+  // Verdict banner.
+  if (verdict.overallVerified) {
+    banner.dataset.state = "ok";
+    icon.innerHTML = SVG_ICONS.checkCircle;
+    label.textContent = "VERIFIED";
+    detail.textContent =
+      "Bundle envelope and embedded report attestation cryptographically valid.";
+  } else {
+    banner.dataset.state = "fail";
+    icon.innerHTML = SVG_ICONS.xCircle;
+    label.textContent = "FAILED";
+    detail.textContent = "See failures below.";
+  }
+
+  // Checks list.
+  checksList.innerHTML = "";
+  for (const c of verdict.checks) {
+    const li = document.createElement("li");
+    li.className = "check-pass";
+    li.textContent = c;
+    checksList.appendChild(li);
+  }
+
+  // Failures list.
+  if (verdict.failures.length > 0) {
+    failuresBlock.hidden = false;
+    failuresList.innerHTML = "";
+    for (const f of verdict.failures) {
+      const li = document.createElement("li");
+      li.className = "check-fail";
+      li.textContent = f;
+      failuresList.appendChild(li);
+    }
+  } else {
+    failuresBlock.hidden = true;
+  }
+
+  // "Not yet verified" honesty block — only when overall verdict is OK
+  // (mirrors the Java BundleVerificationResult.renderSummary pattern).
+  deferredBlock.hidden = !verdict.overallVerified;
+
+  // Bundle file browser.
+  filesBody.innerHTML = "";
+  if (verdict.manifestObject && Array.isArray(verdict.manifestObject.files)) {
+    const declaredMap = new Map(
+      verdict.manifestObject.files.map((f) => [f.path, f]),
+    );
+    for (const e of verdict.entries) {
+      const tr = document.createElement("tr");
+      const declared = declaredMap.get(e.path);
+      const tdPath = document.createElement("td");
+      tdPath.className = "mono";
+      tdPath.textContent = e.path;
+      const tdSize = document.createElement("td");
+      tdSize.className = "tabular";
+      tdSize.textContent = formatBytes(e.sizeBytes);
+      const tdStatus = document.createElement("td");
+      if (e.path === "manifest.json") {
+        tdStatus.innerHTML = '<span class="bundle-status ok">signed</span>';
+      } else if (e.path === "bundle.sig") {
+        tdStatus.innerHTML = '<span class="bundle-status ok">signature</span>';
+      } else if (declared) {
+        tdStatus.innerHTML = '<span class="bundle-status ok">hash matches manifest</span>';
+      } else {
+        tdStatus.innerHTML = '<span class="bundle-status neutral">not declared</span>';
+      }
+      tr.appendChild(tdPath);
+      tr.appendChild(tdSize);
+      tr.appendChild(tdStatus);
+      filesBody.appendChild(tr);
+    }
+  }
+}
+
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 async function sha256Hex(bytes) {

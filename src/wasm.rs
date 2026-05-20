@@ -22,6 +22,90 @@ use crate::verifier::verify;
 use std::collections::BTreeMap;
 
 /// Entry point exposed to JavaScript. Accepts the raw `.ctp` (or legacy
+/// CARVETRACE.V04.VERIFIER_BRANDING Phase 05 — magic-byte input-type sniffer.
+///
+/// Lets the JS dispatcher route a dropped file to the right verifier without
+/// trusting the user-supplied filename. Tiny (~10 LOC), purely structural, no
+/// crypto. Recognised types :
+///
+/// - `"bundle_zip"` — ZIP local-file-header magic `PK\x03\x04`
+/// - `"pdf"` — `%PDF-`
+/// - `"json"` — leading `{` or `[` after optional whitespace
+/// - `"ctp_envelope"` — existing CTP magic via `parse()` would parse OK ;
+///   surfaced separately so the JS doesn't need to attempt-and-rollback
+/// - `"unknown"` — anything else
+///
+/// The JS dispatcher uses this for primary routing ; per-format WASM verifiers
+/// also do their own format check internally, so this is a guardrail, not a
+/// security boundary.
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn detect_input_type(data: &[u8]) -> String {
+    detect_input_type_core(data).to_string()
+}
+
+/// Host-side variant for tests. Same logic, no wasm-bindgen wrapper.
+pub fn detect_input_type_core(data: &[u8]) -> &'static str {
+    if data.len() >= 4 && data.starts_with(b"PK\x03\x04") {
+        return "bundle_zip";
+    }
+    if data.len() >= 5 && data.starts_with(b"%PDF-") {
+        return "pdf";
+    }
+    if data.starts_with(b"CTP1") {
+        return "ctp_envelope";
+    }
+    // Whitespace-tolerant JSON sniff — landing-page may pass a JSON report.
+    let mut i = 0;
+    while i < data.len() && matches!(data[i], b' ' | b'\t' | b'\r' | b'\n') {
+        i += 1;
+    }
+    if i < data.len() && (data[i] == b'{' || data[i] == b'[') {
+        return "json";
+    }
+    "unknown"
+}
+
+/// CARVETRACE.V04.VERIFIER_BRANDING Phase 05 — generic ECDSA-P256 signature
+/// verification helper, exposed so the JS bundle dispatcher can verify the
+/// bundle's `bundle.sig` (a DER-encoded ECDSA signature over the canonical
+/// bytes of `manifest.json`) without re-implementing ECDSA in JS via Web
+/// Crypto (which would risk byte-identity drift with the Java verifier).
+///
+/// Returns `"OK"` on success, an error string otherwise. The JS surface
+/// translates this to a verdict step entry. Uses the `p256` crate already
+/// linked into the WASM bundle — adds no new dependency.
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn verify_ecdsa_p256_der(
+    payload: &[u8],
+    der_signature: &[u8],
+    public_key_pem: &str,
+) -> String {
+    match verify_ecdsa_p256_der_core(payload, der_signature, public_key_pem) {
+        Ok(()) => "OK".to_string(),
+        Err(e) => e,
+    }
+}
+
+/// Host-side variant for tests.
+pub fn verify_ecdsa_p256_der_core(
+    payload: &[u8],
+    der_signature: &[u8],
+    public_key_pem: &str,
+) -> Result<(), String> {
+    use p256::ecdsa::signature::Verifier;
+    use p256::ecdsa::{Signature, VerifyingKey};
+    use p256::pkcs8::DecodePublicKey;
+    let verifying_key = VerifyingKey::from_public_key_pem(public_key_pem)
+        .map_err(|e| format!("PEM_PARSE_FAILED: {e}"))?;
+    let signature = Signature::from_der(der_signature)
+        .map_err(|e| format!("SIGNATURE_DER_PARSE_FAILED: {e}"))?;
+    verifying_key
+        .verify(payload, &signature)
+        .map_err(|e| format!("SIGNATURE_INVALID: {e}"))
+}
+
 /// `.ctp`) bytes (typically supplied via `await file.arrayBuffer()` then
 /// `new Uint8Array(buffer)`) and returns a structured object:
 ///
@@ -385,7 +469,92 @@ fn tsa_anchor_json(a: &TsaAnchorDisplay) -> SimpleJson {
         // not yet Bitcoin-upgraded (partial OTS proof) OR is RFC 3161.
         anchor.insert("bitcoin_block".to_string(), SimpleJson::Null);
     }
+
+    // CARVETRACE.WASM.ISO_JAVA Phase 3 — RFC 3161 token verification surface.
+    // Only attempt when the token bytes are present AND the provider does NOT
+    // start "OpenTimestamps:" (OTS tokens use a different proof format ; the
+    // rfc3161 verifier would reject them at the ContentInfo step). For OTS
+    // entries the verification stays null and the operator-action contract
+    // (Bitcoin explorer cross-check) is the trust path.
+    anchor.insert(
+        "rfc3161_verification".to_string(),
+        rfc3161_verification_json(a),
+    );
     SimpleJson::Object(anchor)
+}
+
+fn rfc3161_verification_json(a: &TsaAnchorDisplay) -> SimpleJson {
+    if a.tsa_token_der.is_empty() {
+        return SimpleJson::Null;
+    }
+    if a.tsa_provider.starts_with("OpenTimestamps:") {
+        // OTS uses its own proof bytes, not an RFC 3161 token. Surface null —
+        // the bitcoin_block sub-object carries the OTS-specific honesty path.
+        return SimpleJson::Null;
+    }
+    let result = crate::rfc3161::verify_rfc3161_token(
+        &a.tsa_token_der,
+        &a.chain_head_at_anchor,
+    );
+    let mut out: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    out.insert(
+        "result".to_string(),
+        SimpleJson::Str(if result.ok { "VERIFIED".to_string() } else { "FAILED".to_string() }),
+    );
+    out.insert(
+        "reason".to_string(),
+        SimpleJson::Str(rfc3161_reason_label(&result.reason).to_string()),
+    );
+    out.insert("detail".to_string(), SimpleJson::Str(result.detail.clone()));
+    out.insert(
+        "verified_by_wasm".to_string(),
+        SimpleJson::Bool(result.ok),
+    );
+    out.insert(
+        "gen_time_utc".to_string(),
+        match result.gen_time_utc {
+            Some(s) => SimpleJson::Str(s),
+            None => SimpleJson::Null,
+        },
+    );
+    out.insert(
+        "tsa_policy_oid".to_string(),
+        match result.tsa_policy_oid {
+            Some(s) => SimpleJson::Str(s),
+            None => SimpleJson::Null,
+        },
+    );
+    out.insert(
+        "note".to_string(),
+        SimpleJson::Str(
+            "RFC 3161 CMS signature verified under the cert embedded in the token \
+             (self-validating mode — same as Java's TsaAnchorVerifier null-trustStore \
+             default). Trust-store chain validation against bundled CA roots is a \
+             v0.4 follow-up ; the operator's own pinned-CA list is the additional \
+             out-of-band check for production-grade TSA trust."
+                .to_string(),
+        ),
+    );
+    SimpleJson::Object(out)
+}
+
+fn rfc3161_reason_label(r: &crate::rfc3161::Reason) -> &'static str {
+    use crate::rfc3161::Reason as R;
+    match r {
+        R::Verified => "VERIFIED",
+        R::TokenParseFailed => "TOKEN_PARSE_FAILED",
+        R::NotATimestampToken => "NOT_A_TIMESTAMP_TOKEN",
+        R::HashMismatch => "HASH_MISMATCH",
+        R::SignedAttrsMissingRequired => "SIGNED_ATTRS_MISSING_REQUIRED",
+        R::SignedAttrsDigestMismatch => "SIGNED_ATTRS_DIGEST_MISMATCH",
+        R::NoMatchingCert => "NO_MATCHING_CERT",
+        R::CertExpired => "CERT_EXPIRED",
+        R::UnsupportedSignatureAlgorithm => "UNSUPPORTED_SIGNATURE_ALGORITHM",
+        R::PublicKeyAlgorithmMismatch => "PUBLIC_KEY_ALGORITHM_MISMATCH",
+        R::SignatureInvalid => "SIGNATURE_INVALID",
+        R::SignatureFailure => "SIGNATURE_FAILURE",
+        R::Empty => "EMPTY",
+    }
 }
 
 fn iso8601_utc(unix_seconds: i64) -> String {
@@ -663,6 +832,8 @@ mod v03_tests {
         let anchor = TsaAnchorDisplay {
             anchor_time_hlc: 1_000_000,
             chain_head_at_anchor_hex: "38c46ed5994b2ea957108818112a556cde81ff7b87b8ed409bc13fa229f8db6f".to_string(),
+            chain_head_at_anchor: vec![0u8; 32],
+            tsa_token_der: Vec::new(),
             proof_digest_hex: "abcd".to_string(),
             tsa_provider: "OpenTimestamps:alice".to_string(),
             bitcoin_upgraded: true,

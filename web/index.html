@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>CarveTrace Verifier — browser-side .ctp verification</title>
+<title>CarveTrace Verifier — Independently verify AI evidence</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Drop a .ctp file to verify it. Runs entirely in your browser; nothing is uploaded.">
+<meta name="description" content="Drop a CarveTrace report or evidence bundle to verify cryptographic integrity. Runs entirely in your browser. Zero uploads. Open-source verifier from CarveTrace.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://verify.carvetrace.com">
 <link rel="icon" href="./favicon.ico" sizes="any">
 <!--
   Content Security Policy. The load-bearing directive is `connect-src 'self'`
@@ -33,16 +35,45 @@
     </div>
   </header>
   <main class="content">
-    <p class="intro">Drop a <code>.ctp</code> file to check it. Verification runs entirely in your browser &mdash; your file never leaves your device.</p>
+    <p class="intro">Drop a CarveTrace report or evidence bundle to verify its cryptographic integrity. Verification runs entirely in your browser &mdash; nothing is uploaded.</p>
     <label class="drop card" id="drop">
-      <strong>Drop .ctp file here</strong>
+      <strong>Drop file here</strong>
       <p>or click to choose a file</p>
-      <input type="file" id="picker" accept=".ctp,application/octet-stream">
+      <p class="drop-formats">Accepts: <code>.zip</code> bundle, <code>.ctp</code> witness, <code>.pdf</code>/<code>.json</code>/<code>.xml</code> report</p>
+      <input type="file" id="picker" accept=".ctp,.zip,.pdf,.json,.xml,application/octet-stream,application/zip">
     </label>
-    <p class="privacy">No upload. No tracking. Open the network tab to confirm.</p>
+    <!-- CARVETRACE.V04.VERIFIER_BRANDING Phase 05 — public-key input.
+         Bundles + signed reports need the producer's PEM to verify the
+         attestation. Bundle ZIPs ship their own public-key.pem inside
+         verification/; the verifier extracts it automatically when the
+         field below is empty (operator UX shortcut). External-report
+         verification (PDF/JSON/XML detached from a bundle) needs the
+         operator to paste or drop the key here. -->
+    <details class="pubkey-card card" id="pubkey-card">
+      <summary>Producer public key (optional for self-contained bundles)</summary>
+      <div class="pubkey-body">
+        <p class="pubkey-hint">
+          Drop a <code>.pem</code> file here, or paste the
+          <code>-----BEGIN PUBLIC KEY-----</code> PEM block. Bundle ZIPs
+          include their own <code>verification/public-key.pem</code> ; the
+          verifier uses that automatically when this field is empty.
+        </p>
+        <textarea id="pubkey-input"
+                  placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"
+                  spellcheck="false"
+                  rows="6"></textarea>
+        <label class="pem-file-label">
+          <input type="file" id="pubkey-picker" accept=".pem,.key,application/x-pem-file">
+          or choose a <code>.pem</code> file
+        </label>
+      </div>
+    </details>
+    <p class="privacy">🔒 Your file never leaves your browser. No upload. No tracking. Open the network tab to confirm zero requests after page load.</p>
     <p class="privacy">
-      Don't have a <code>.ctp</code> file? Try our
-      <a href="./sample-payments.ctp">valid sample</a> or the
+      Don't have a file? Try a
+      <a href="./sample-evidence-bundle.zip">valid sample bundle</a>,
+      a <a href="./sample-evidence-bundle-tampered.zip">tampered sample bundle</a>,
+      or the legacy <a href="./sample-payments.ctp">.ctp sample</a> /
       <a href="./sample-payments-tampered.ctp">tampered sample</a>
       (synthetic proofs bundled with this site).
     </p>
@@ -65,6 +96,60 @@
       <button type="button" id="print-pdf" title="Open the browser print dialog (use 'Save as PDF' destination)">Download PDF</button>
       <button type="button" id="copy-url" title="Copy this verifier page URL to the clipboard">Copy URL</button>
     </div>
+
+    <!-- CARVETRACE.V04.VERIFIER_BRANDING Phase 05 — bundle verification result.
+         Hidden by default ; shown when the dropped file is a v0.4 evidence
+         bundle ZIP. The .ctp evidence-summary section below is hidden in
+         that case (one panel at a time, no mixed rendering).
+
+         **Verdict honesty parity** (Phase 4a → Phase 05 non-regression) :
+         the scope-text + "Not yet verified" sections mirror the Java
+         BundleVerificationResult.renderSummary() — no bare "VERIFIED"
+         that survends what's actually proven. -->
+    <section id="bundle-result" hidden aria-live="polite">
+      <section class="bundle-verdict card">
+        <h1>Bundle verification</h1>
+        <div class="verdict" id="bundle-verdict-banner">
+          <div class="verdict-header">
+            <span class="verdict-icon" id="bundle-verdict-icon" aria-hidden="true"></span>
+            <span class="verdict-label" id="bundle-verdict-label"></span>
+          </div>
+          <span class="verdict-detail" id="bundle-verdict-detail"></span>
+        </div>
+      </section>
+
+      <section class="bundle-scope card">
+        <h2>Verification scope</h2>
+        <ul class="checks-list" id="bundle-checks-list"></ul>
+        <div class="bundle-failures" id="bundle-failures-block" hidden>
+          <h3>Failures</h3>
+          <ul id="bundle-failures-list"></ul>
+        </div>
+        <!-- The "not yet verified" block is critical for verdict honesty parity.
+             Shown only when bundle is verified (mirrors the Java BundleVerificationResult
+             pattern: scope is surfaced honestly so the auditor knows what's still
+             on the v0.5 roadmap). -->
+        <div class="bundle-deferred" id="bundle-deferred-block" hidden>
+          <h3>Not yet verified by this tool (v0.5 work)</h3>
+          <p class="deferred-hint">The bundle still contains the underlying data — these checks are deferred to a future verifier release :</p>
+          <ul>
+            <li>per-event chain signatures in <code>raw/events.proto</code> (every <code>CarveEvent</code> carries its own ECDSA signature ; the v0.4 verifier doesn't iterate them)</li>
+            <li>per-TSA-anchor RFC 3161 token validation against the QTSP certificate chain</li>
+            <li>Bitcoin OTS anchor cross-check against a public Bitcoin block explorer</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="bundle-files card">
+        <h2>Bundle contents</h2>
+        <table class="bundle-file-table">
+          <thead>
+            <tr><th>Path</th><th>Size</th><th>Status</th></tr>
+          </thead>
+          <tbody id="bundle-files-tbody"></tbody>
+        </table>
+      </section>
+    </section>
 
     <!-- Evidence summary panel. Section IDs mirror the server-side
          EvidenceSummaryRenderer so the print output matches the
