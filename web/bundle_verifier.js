@@ -151,8 +151,11 @@ async function sha256Hex(bytes) {
 /**
  * Verify a CarveTrace v0.4 evidence bundle.
  *
- * @param {Uint8Array} zipBytes  raw bundle ZIP bytes
- * @param {string}     publicKeyPem  producer X.509 SubjectPublicKeyInfo PEM
+ * @param {Uint8Array}        zipBytes      raw bundle ZIP bytes
+ * @param {string|null}       publicKeyPem  producer X.509 SubjectPublicKeyInfo PEM.
+ *     When null / empty, the verifier auto-extracts {@code verification/public-key.pem}
+ *     from inside the bundle (the same key the bundle was signed with — the manifest
+ *     signature check below catches a swapped key).
  * @returns {Promise<BundleVerdict>}
  */
 export async function verifyBundle(zipBytes, publicKeyPem) {
@@ -166,6 +169,39 @@ export async function verifyBundle(zipBytes, publicKeyPem) {
   } catch (e) {
     failures.push(`ZIP parse failed: ${e.message}`);
     return { overallVerified: false, checks, failures, manifestObject, entries: [] };
+  }
+
+  // Auto-extract the producer public key from the bundle's verification/public-key.pem
+  // when the caller didn't supply one. This is the self-contained path. The manifest
+  // signature check below catches a swapped or tampered key — extracting from the
+  // bundle doesn't reduce security since the verifier then proves the bundle was
+  // signed by the key it ships, not by some unrelated key the bundle CLAIMS to use.
+  //
+  // Bug history: an earlier version of main.js attempted to pre-extract the PEM via
+  // a linear ASCII scan of the raw ZIP bytes. That ALWAYS returned null because ZIP
+  // entries are DEFLATE-compressed — the PEM header never appears literally in the
+  // buffer. Fixed by doing the extraction here, AFTER the ZIP is properly parsed.
+  if (!publicKeyPem || (typeof publicKeyPem === "string" && publicKeyPem.trim() === "")) {
+    const pemBytes = entries.get("verification/public-key.pem");
+    if (pemBytes) {
+      publicKeyPem = new TextDecoder().decode(pemBytes);
+    }
+  }
+  if (!publicKeyPem) {
+    failures.push(
+      "no public key supplied and verification/public-key.pem absent from bundle." +
+        " Paste the producer's PEM in the public-key field above and re-drop the bundle.",
+    );
+    return {
+      overallVerified: false,
+      checks,
+      failures,
+      manifestObject,
+      entries: Array.from(entries.entries()).map(([path, bytes]) => ({
+        path,
+        sizeBytes: bytes.length,
+      })),
+    };
   }
 
   const manifestBytes = entries.get("manifest.json");

@@ -174,26 +174,13 @@ async function handleBundleFile(file, bytes) {
   if (ctpEvidencePanel) ctpEvidencePanel.hidden = true;
   if (bundleResultPanel) bundleResultPanel.hidden = false;
 
-  // Public key sourcing : either operator-pasted/dropped in the textarea, OR
-  // self-contained from the bundle's verification/public-key.pem (extracted
-  // post-parse below). We try operator-supplied first ; if empty, fall back.
-  let publicKeyPem = (pubkeyInput?.value ?? "").trim();
-  if (!publicKeyPem) {
-    publicKeyPem = await extractPublicKeyFromBundle(bytes);
-  }
-  if (!publicKeyPem) {
-    renderBundleVerdict({
-      overallVerified: false,
-      checks: [],
-      failures: [
-        "no public key supplied and verification/public-key.pem absent from bundle." +
-          " Paste the producer's PEM in the public-key field above and re-drop the bundle.",
-      ],
-      manifestObject: null,
-      entries: [],
-    });
-    return;
-  }
+  // Public key sourcing : the operator-pasted PEM (if any) takes precedence.
+  // When the textarea is empty, verifyBundle auto-extracts verification/public-key.pem
+  // from the bundle's ZIP entries AFTER parsing them (ZIP entries are DEFLATE-
+  // compressed, so the PEM never appears literally in the raw byte buffer — a
+  // pre-extract pass via linear ASCII scan would always return null, which is
+  // exactly the production bug Étape 2.5 fixed).
+  const publicKeyPem = (pubkeyInput?.value ?? "").trim() || null;
 
   let verdict;
   try {
@@ -208,27 +195,6 @@ async function handleBundleFile(file, bytes) {
     };
   }
   renderBundleVerdict(verdict);
-}
-
-async function extractPublicKeyFromBundle(zipBytes) {
-  // Lightweight pre-parse to extract verification/public-key.pem so the user
-  // doesn't need to manually paste it for self-contained bundles. We reuse
-  // the same minimal ZIP reader path by importing through bundle_verifier ;
-  // here we do a cheap-and-dirty linear scan for the PEM directly inside
-  // the ZIP byte buffer to avoid double-parsing.
-  const PEM_HEADER = "-----BEGIN PUBLIC KEY-----";
-  const PEM_FOOTER = "-----END PUBLIC KEY-----";
-  // Linear ASCII scan — the PEM block is small and unique enough that this
-  // is faster than a full ZIP parse for this hot path.
-  const decoder = new TextDecoder("utf-8", { fatal: false });
-  // Decode in chunks to handle large bundles efficiently. For typical bundle
-  // sizes (a few hundred KB to a few MB) a single decode is fine.
-  const text = decoder.decode(zipBytes);
-  const startIdx = text.indexOf(PEM_HEADER);
-  if (startIdx < 0) return null;
-  const endIdx = text.indexOf(PEM_FOOTER, startIdx);
-  if (endIdx < 0) return null;
-  return text.substring(startIdx, endIdx + PEM_FOOTER.length);
 }
 
 function renderBundleVerdict(verdict) {

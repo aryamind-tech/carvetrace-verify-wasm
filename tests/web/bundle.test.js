@@ -179,6 +179,29 @@ check(
   !/from\s+["']https?:/.test(verifier),
 );
 
+// ----- Étape 2.5 prod-bug fix : auto-extract public-key.pem AFTER ZIP parse -----
+// Background : the original main.js did extractPublicKeyFromBundle() via a linear
+// ASCII scan of the raw ZIP bytes looking for the PEM header. That ALWAYS returned
+// null because ZIP entries are DEFLATE-compressed — the PEM string never appears
+// literally in the buffer. So verify.carvetrace.com would always fail with
+// "absent from bundle" even when the bundle clearly shipped its own public-key.pem.
+// Fixed by moving the extraction INSIDE verifyBundle, after the ZIP entries are
+// properly parsed (mirrors the working pattern in the bundled verify.html).
+check(
+  "bundle_verifier.js verifyBundle auto-extracts verification/public-key.pem when caller omits the key",
+  /entries\.get\(["']verification\/public-key\.pem["']\)/.test(verifier),
+  "without this auto-extract, the public web verifier fails 'absent from bundle' even when the bundle ships its own public-key.pem",
+);
+check(
+  "main.js no longer pre-extracts the PEM via a (broken) linear scan on compressed ZIP bytes",
+  !main.includes("extractPublicKeyFromBundle"),
+  "the linear ASCII scan on DEFLATE'd ZIP bytes always returned null — that was the v0.4 prod bug",
+);
+check(
+  "main.js delegates auto-extraction to verifyBundle (passes null when textarea empty)",
+  /publicKeyPem\s*=\s*\([^)]*pubkeyInput[^)]*\)[^;]*\|\|\s*null/.test(main),
+);
+
 // ----- 7. Mobile responsiveness sanity (CSS) -----
 
 check(
