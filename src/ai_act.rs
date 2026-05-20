@@ -389,6 +389,13 @@ const TSA_FIELD_OTS_UPGRADE_ATTEMPTS: u32 = 9;
 pub struct TsaAnchorDisplay {
     pub anchor_time_hlc: i64,
     pub chain_head_at_anchor_hex: String,
+    /// Raw 32-byte chain_head_at_anchor — kept separately from the hex form so
+    /// CARVETRACE.WASM.ISO_JAVA Phase 3's RFC 3161 verifier can compare it
+    /// against the token's `messageImprint.hashedMessage` without re-hex-decoding.
+    pub chain_head_at_anchor: Vec<u8>,
+    /// Raw `tsa_token_der` bytes — kept so the RFC 3161 verifier can run
+    /// against the original DER without re-parsing the enclosing proto.
+    pub tsa_token_der: Vec<u8>,
     /// SHA-256 of the raw `tsa_token_der` bytes — a stable identifier for
     /// the proof artefact. NOT the Bitcoin block merkle root (which lives on
     /// the Bitcoin chain, not in our proto). For the block's actual merkle
@@ -431,6 +438,8 @@ fn parse_one_tsa_anchor(anchor_bytes: &[u8]) -> Result<TsaAnchorDisplay, &'stati
     Ok(TsaAnchorDisplay {
         anchor_time_hlc,
         chain_head_at_anchor_hex: bytes_to_hex(chain_head),
+        chain_head_at_anchor: chain_head.to_vec(),
+        tsa_token_der: tsa_token_der.to_vec(),
         proof_digest_hex: bytes_to_hex(proof_digest.as_slice()),
         tsa_provider,
         bitcoin_upgraded,

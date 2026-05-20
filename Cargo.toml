@@ -51,6 +51,22 @@ serde_json = { version = "1", default-features = false, features = ["alloc"] }
 # Timestamp formatting per design doc §3.3 (chrono with wasmbind).
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 
+# CARVETRACE.WASM.ISO_JAVA Phase 3 — RFC 3161 CMS signature verification.
+# `cms` parses the SignedData / SignerInfo / TSTInfo structures using `der`
+# (already in the tree via p256). `rsa` covers PKCS#1 v1.5 signatures (the
+# default for DigiCert / Sectigo / GlobalSign TSAs) ; ECDSA-signed tokens
+# reuse the existing `p256` crate. Both crates are RustCrypto with
+# `no_std`-friendly defaults — bundle impact stays under the 400 KB cap.
+cms = { version = "0.2", default-features = false, features = ["alloc"] }
+x509-cert = { version = "0.2", default-features = false }
+# `rsa` default features are kept off — `sha2` is left on because the rsa
+# pkcs1v15 path imports the digest traits at compile time ; turning it off
+# would force us to either ship two sha2 copies or hand-roll the digest plug-in.
+rsa = { version = "0.9", default-features = false, features = ["sha2"] }
+const-oid = "0.9"
+spki = "0.7"
+der = { version = "0.7", default-features = false, features = ["alloc", "oid"] }
+
 # Optional WASM-only deps. wasm-pack flips the `wasm` feature.
 wasm-bindgen = { version = "0.2", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
