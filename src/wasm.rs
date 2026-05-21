@@ -513,9 +513,21 @@ fn rfc3161_verification_json(a: &TsaAnchorDisplay) -> SimpleJson {
         // the bitcoin_block sub-object carries the OTS-specific honesty path.
         return SimpleJson::Null;
     }
-    let result = crate::rfc3161::verify_rfc3161_token(
+    // SERVICE_MODE B3 — fail-closed RFC 3161 verification with bundled trust
+    // anchors. The compile-time PEM bundle (DigiCert / GlobalSign / Sectigo /
+    // FreeTSA + 3 QTSP placeholders the operator backfills out-of-band) is
+    // baked in via `include_bytes!` ; no runtime path or HTTP fetch is
+    // possible. Mirrors Java's `--allow-unverified-anchors=false` default :
+    // tokens whose signing cert does NOT crypto-chain to a bundled root yield
+    // `UntrustedTsaCert` and the WASM verdict surfaces `FAILED` /
+    // `UNTRUSTED_TSA_CERT`. This closes the v0.3 "trust-store chain
+    // validation is a v0.4 follow-up" gap called out in the prior note.
+    const BUNDLED_TSA_ROOTS: &[u8] =
+        include_bytes!("./bundled_anchors/tsa_roots.pem");
+    let result = crate::rfc3161::verify_rfc3161_token_with_anchors(
         &a.tsa_token_der,
         &a.chain_head_at_anchor,
+        BUNDLED_TSA_ROOTS,
     );
     let mut out: BTreeMap<String, SimpleJson> = BTreeMap::new();
     out.insert(
@@ -548,11 +560,12 @@ fn rfc3161_verification_json(a: &TsaAnchorDisplay) -> SimpleJson {
     out.insert(
         "note".to_string(),
         SimpleJson::Str(
-            "RFC 3161 CMS signature verified under the cert embedded in the token \
-             (self-validating mode — same as Java's TsaAnchorVerifier null-trustStore \
-             default). Trust-store chain validation against bundled CA roots is a \
-             v0.4 follow-up ; the operator's own pinned-CA list is the additional \
-             out-of-band check for production-grade TSA trust."
+            "RFC 3161 CMS signature verified under the cert embedded in the token, \
+             AND the signing cert's chain validated against the compile-time-bundled \
+             TSA trust roots (DigiCert / GlobalSign / Sectigo / FreeTSA + QTSP \
+             placeholders). Fail-closed posture — mirrors Java's TsaAnchorVerifier \
+             with --allow-unverified-anchors=false : tokens whose chain does not \
+             land in a bundled root surface as UNTRUSTED_TSA_CERT."
                 .to_string(),
         ),
     );
@@ -575,6 +588,7 @@ fn rfc3161_reason_label(r: &crate::rfc3161::Reason) -> &'static str {
         R::SignatureInvalid => "SIGNATURE_INVALID",
         R::SignatureFailure => "SIGNATURE_FAILURE",
         R::Empty => "EMPTY",
+        R::UntrustedTsaCert => "UNTRUSTED_TSA_CERT",
     }
 }
 

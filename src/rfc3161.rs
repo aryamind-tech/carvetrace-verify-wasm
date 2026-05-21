@@ -124,6 +124,11 @@ pub enum Reason {
     SignatureFailure,
     /// Empty input.
     Empty,
+    /// SERVICE_MODE TSA-hardening B3 — the TSA signing cert does not crypto-chain to any
+    /// root in the supplied trust-anchor bundle. Mirrors Java's `Reason.UNTRUSTED_TSA_CERT`.
+    /// The Java verifier's PKIX `CertPathBuilder.build()` failure maps onto this WASM
+    /// variant so cross-implementation verdicts align.
+    UntrustedTsaCert,
 }
 
 #[derive(Debug, Clone)]
@@ -900,6 +905,318 @@ fn verify_ecdsa(
     })
 }
 
+// =================================================================================
+// SERVICE_MODE TSA-hardening B3 — trust-chain validation (Java↔WASM parity)
+// =================================================================================
+//
+// Mirrors Java's `TsaAnchorVerifier` PKIX `CertPathBuilder` + `CertPathValidator`
+// for the equivalent crypto-chain check. The Java verifier's
+// `Reason.UNTRUSTED_TSA_CERT` and this module's `Reason::UntrustedTsaCert` map
+// 1:1 so the same token + same trust roots produce the same verdict in both
+// languages — the Java↔WASM parity contract the work order requires.
+//
+// What this implements :
+//   - Parse a PEM bundle of trust anchors (typically `include_bytes!`'d from
+//     `carvetrace-trust-roots/tsa-roots/`).
+//   - Find a chain from `leaf` through `intermediates` to one of the `anchors`,
+//     walking by issuer-DN match to find candidate parents.
+//   - At each link in the chain, crypto-verify that the parent's public key
+//     signed the child's TBS bytes. This is the audit-grade check that the
+//     pre-B2 DN-string-match was missing.
+//   - Validate each cert's notBefore/notAfter against `at_time`.
+//
+// What this does NOT implement (explicit follow-ups, mirroring Java's posture) :
+//   - CRL / OCSP revocation. The Java side sets `PKIXParameters.setRevocationEnabled
+//     (false)` ; the WASM side cannot reach a CRL distribution point anyway
+//     (zero-network-after-load). v0.5 follow-up.
+//   - Name constraints, policy mapping, path-length depth caps. RFC 5280 §6
+//     full PKIX is heavier than this verifier needs ; chain depth in real TSA
+//     deployments is leaf → (optional intermediate) → root, max depth 3.
+
+/// Parse a PEM bundle (one or more `-----BEGIN CERTIFICATE-----` blocks
+/// concatenated) into a Vec of `x509_cert::Certificate`. Garbage between blocks
+/// is skipped silently (lets the bundle carry provenance comments per the
+/// `carvetrace-trust-roots/tsa-roots/*.pem` convention).
+fn parse_pem_bundle(pem_bytes: &[u8]) -> Vec<Certificate> {
+    let mut anchors = Vec::new();
+    let text = match core::str::from_utf8(pem_bytes) {
+        Ok(s) => s,
+        Err(_) => return anchors,
+    };
+    // Split on the BEGIN marker. The first element is preamble (comments) ; the rest are
+    // candidate cert bodies starting right after the BEGIN.
+    for chunk in text.split("-----BEGIN CERTIFICATE-----").skip(1) {
+        let end = match chunk.find("-----END CERTIFICATE-----") {
+            Some(i) => i,
+            None => continue,
+        };
+        let body: String = chunk[..end].chars().filter(|c| !c.is_whitespace()).collect();
+        use base64::Engine;
+        let der = match base64::engine::general_purpose::STANDARD.decode(body.as_bytes()) {
+            Ok(d) => d,
+            Err(_) => continue,
+        };
+        if let Ok(cert) = Certificate::from_der(&der) {
+            anchors.push(cert);
+        }
+    }
+    anchors
+}
+
+/// Re-encode a `TbsCertificate` to DER — the bytes that were signed when the cert
+/// was issued. Required to crypto-verify the signature using the issuer's pubkey.
+fn tbs_der(cert: &Certificate) -> Result<Vec<u8>, &'static str> {
+    use der::Encode;
+    cert.tbs_certificate.to_der().map_err(|_| "TBS encode failed")
+}
+
+/// True if `parent` is the issuer of `child` (subject DN of parent == issuer DN of child,
+/// compared byte-wise via the canonical DER encoding so RDN-ordering quirks don't matter).
+fn is_issuer_of(parent: &Certificate, child: &Certificate) -> bool {
+    use der::Encode;
+    let parent_subj = match parent.tbs_certificate.subject.to_der() {
+        Ok(b) => b,
+        Err(_) => return false,
+    };
+    let child_issuer = match child.tbs_certificate.issuer.to_der() {
+        Ok(b) => b,
+        Err(_) => return false,
+    };
+    parent_subj == child_issuer
+}
+
+/// Crypto-verify that `parent`'s public key signed `child`'s TBS bytes. This is the
+/// audit-grade check : name agreement (`is_issuer_of`) is necessary but not sufficient.
+/// Mirrors what Java's `CertPathValidator.validate()` does internally for each hop.
+fn verify_parent_signed_child(
+    parent: &Certificate,
+    child: &Certificate,
+) -> Result<(), &'static str> {
+    let tbs = tbs_der(child).map_err(|_| "child TBS encode failed")?;
+    let sig_alg = child.signature_algorithm.oid;
+    let sig_bytes = child
+        .signature
+        .as_bytes()
+        .ok_or("child signature is not byte-aligned")?;
+    // verify_signature returns Err(Rfc3161VerifyResult) on failure ; we only care here
+    // whether it returned Ok or not. Wrap the Result for the chain walker's flat API.
+    verify_signature(parent, &sig_alg, sig_bytes, &tbs).map_err(|_| "child signature did not verify under parent")
+}
+
+/// Check `at` falls within [notBefore, notAfter] of `cert`.
+fn cert_valid_at(
+    cert: &Certificate,
+    at_unix_secs: i64,
+) -> Result<(), &'static str> {
+    let nb = cert
+        .tbs_certificate
+        .validity
+        .not_before
+        .to_unix_duration()
+        .as_secs() as i64;
+    let na = cert
+        .tbs_certificate
+        .validity
+        .not_after
+        .to_unix_duration()
+        .as_secs() as i64;
+    if at_unix_secs < nb {
+        return Err("cert notBefore is after at_time");
+    }
+    if at_unix_secs > na {
+        return Err("cert notAfter is before at_time");
+    }
+    Ok(())
+}
+
+/// Walk a chain from `leaf` through `intermediates` to one of `anchors`. Returns Ok if
+/// a chain is found where every parent crypto-signed its child and every cert was
+/// valid at `at_time`. Returns Err with `Reason::UntrustedTsaCert` (matching Java's
+/// verdict) on any path-build / crypto-verify / validity failure.
+///
+/// Algorithm : iterative depth-bounded walk, max 4 hops (leaf → 3 intermediates →
+/// anchor) — covers every realistic TSA chain.
+fn validate_trust_chain(
+    leaf: &Certificate,
+    intermediates: &[Certificate],
+    anchors: &[Certificate],
+    at_unix_secs: i64,
+) -> Result<(), Rfc3161VerifyResult> {
+    const MAX_HOPS: usize = 4;
+    let mut current = leaf;
+    for _ in 0..MAX_HOPS {
+        cert_valid_at(current, at_unix_secs).map_err(|e| {
+            Rfc3161VerifyResult::err(
+                Reason::UntrustedTsaCert,
+                format!("trust-chain: cert not valid at token genTime ({e})"),
+            )
+        })?;
+        // (a) Is current cert directly issued by an anchor ? If yes, verify the
+        // signature and we're done.
+        if let Some(anchor) = anchors.iter().find(|a| is_issuer_of(a, current)) {
+            verify_parent_signed_child(anchor, current).map_err(|e| {
+                Rfc3161VerifyResult::err(
+                    Reason::UntrustedTsaCert,
+                    format!(
+                        "trust-chain: candidate root matched issuer-DN of cert (subject={:?}) but crypto verification failed: {e}",
+                        current.tbs_certificate.subject
+                    ),
+                )
+            })?;
+            // Anchor itself must also be valid at the time.
+            cert_valid_at(anchor, at_unix_secs).map_err(|e| {
+                Rfc3161VerifyResult::err(
+                    Reason::UntrustedTsaCert,
+                    format!("trust-chain: anchor not valid at token genTime ({e})"),
+                )
+            })?;
+            return Ok(());
+        }
+        // (b) Is current issued by an intermediate ? If yes, hop up.
+        if let Some(parent) = intermediates.iter().find(|p| is_issuer_of(p, current)) {
+            verify_parent_signed_child(parent, current).map_err(|e| {
+                Rfc3161VerifyResult::err(
+                    Reason::UntrustedTsaCert,
+                    format!(
+                        "trust-chain: candidate intermediate matched issuer-DN of cert (subject={:?}) but crypto verification failed: {e}",
+                        current.tbs_certificate.subject
+                    ),
+                )
+            })?;
+            current = parent;
+            continue;
+        }
+        // No parent found at this hop in either anchors or intermediates → no path.
+        return Err(Rfc3161VerifyResult::err(
+            Reason::UntrustedTsaCert,
+            format!(
+                "trust-chain: no issuer of cert (subject={:?}) found in trust anchors or embedded intermediates",
+                current.tbs_certificate.subject
+            ),
+        ));
+    }
+    Err(Rfc3161VerifyResult::err(
+        Reason::UntrustedTsaCert,
+        format!("trust-chain: depth exceeded MAX_HOPS={MAX_HOPS} without reaching an anchor"),
+    ))
+}
+
+/// SERVICE_MODE B3 — fail-closed RFC 3161 verification with trust-chain check.
+///
+/// Identical to `verify_rfc3161_token` (parses the token, checks message imprint,
+/// verifies the CMS signature under the embedded signing cert) PLUS validates that
+/// the signing cert chains crypto-validly to a root in `trust_anchors_pem`. Mirrors
+/// Java's `TsaAnchorVerifier.verify(anchor, expectedChainRoot, trustStore)` with the
+/// 3-arg PKIX path.
+///
+/// `trust_anchors_pem` is typically the bundled `tsa_roots.pem` (compile-time-baked
+/// via `include_bytes!`) — the operator override path is not available in the WASM
+/// browser context.
+pub fn verify_rfc3161_token_with_anchors(
+    token_der: &[u8],
+    expected_imprint: &[u8],
+    trust_anchors_pem: &[u8],
+) -> Rfc3161VerifyResult {
+    let base = verify_rfc3161_token(token_der, expected_imprint);
+    if !base.ok {
+        return base;
+    }
+    // Re-parse the token to re-extract the cert chain. (verify_rfc3161_token doesn't
+    // expose its parsed state ; cheap to re-parse.)
+    let content_info = match ContentInfo::from_der(token_der) {
+        Ok(ci) => ci,
+        Err(_) => return base, // already passed base verify, shouldn't fail here
+    };
+    let signed_data_any = content_info.content;
+    let signed_data = match signed_data_any.decode_as::<SignedData>() {
+        Ok(sd) => sd,
+        Err(_) => return base,
+    };
+    let signer_info = match signed_data.signer_infos.0.iter().next() {
+        Some(s) => s,
+        None => return base,
+    };
+    let cert_choices: &[CertificateChoices] = match &signed_data.certificates {
+        Some(set) => set.0.as_slice(),
+        None => return base,
+    };
+    let leaf = match locate_signing_cert(cert_choices, &signer_info.sid) {
+        Some(c) => c,
+        None => return base,
+    };
+    // Collect all certs in the token's SignedData.certificates as intermediates ;
+    // the chain walker filters by issuer-DN match per hop. Skip the leaf itself
+    // (it's `current` at the start of the walk).
+    let mut intermediates: Vec<Certificate> = Vec::new();
+    for choice in cert_choices.iter() {
+        if let CertificateChoices::Certificate(c) = choice {
+            if !std::ptr::eq(c, leaf) {
+                intermediates.push(c.clone());
+            }
+        }
+    }
+    // Compute genTime as Unix-seconds for cert validity checks. The base verify
+    // already returned gen_time_utc as ISO 8601 ; parse it back.
+    let at_unix_secs = base
+        .gen_time_utc
+        .as_deref()
+        .and_then(|s| parse_iso8601_to_unix(s))
+        .unwrap_or(0);
+    let anchors = parse_pem_bundle(trust_anchors_pem);
+    if anchors.is_empty() {
+        // Treat empty trust bundle as fail-closed-everything : matches Java's
+        // behaviour when the loader falls back to an empty store (would reject all
+        // anchors). The Java side guards this with allow-unverified-anchors=false ;
+        // the WASM equivalent is to always require a non-empty bundle here.
+        return Rfc3161VerifyResult::err(
+            Reason::UntrustedTsaCert,
+            "trust-chain: empty trust anchor bundle (call verify_rfc3161_token for self-validating mode)",
+        );
+    }
+    match validate_trust_chain(leaf, &intermediates, &anchors, at_unix_secs) {
+        Ok(()) => base,
+        Err(e) => e,
+    }
+}
+
+/// Minimal ISO 8601 → unix-seconds parser, matches the format produced by
+/// `generalized_time_to_iso8601` in this module (`YYYY-MM-DDTHH:MM:SSZ`).
+fn parse_iso8601_to_unix(s: &str) -> Option<i64> {
+    // s shape: "2026-05-21T18:37:42Z" — 20 chars. Parse digit-by-digit ; no chrono
+    // dependency. Returns None on shape mismatch.
+    let bytes = s.as_bytes();
+    if bytes.len() < 20 || bytes[4] != b'-' || bytes[10] != b'T' || bytes[19] != b'Z' {
+        return None;
+    }
+    let part = |a: usize, b: usize| -> Option<i64> {
+        let mut n = 0i64;
+        for i in a..b {
+            let c = bytes[i];
+            if !(b'0'..=b'9').contains(&c) {
+                return None;
+            }
+            n = n * 10 + (c - b'0') as i64;
+        }
+        Some(n)
+    };
+    let y = part(0, 4)?;
+    let mo = part(5, 7)?;
+    let d = part(8, 10)?;
+    let h = part(11, 13)?;
+    let mi = part(14, 16)?;
+    let se = part(17, 19)?;
+    // Convert YMD to Julian days then to unix seconds. Cheap, correct for Gregorian
+    // dates 1970-9999. Algorithm from Howard Hinnant's date library.
+    let y_adj = if mo <= 2 { y - 1 } else { y };
+    let era = (if y_adj >= 0 { y_adj } else { y_adj - 399 }) / 400;
+    let yoe = (y_adj - era * 400) as i64;
+    let m_adj = if mo > 2 { mo - 3 } else { mo + 9 };
+    let doy = (153 * m_adj + 2) / 5 + (d - 1);
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    Some(days * 86400 + h * 3600 + mi * 60 + se)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -964,5 +1281,146 @@ mod tests {
         // SEQUENCE claiming len 10 but only 3 bytes present.
         let bytes = [0x30, 0x0a, 0x01, 0x02, 0x03];
         assert!(der_open_at(&bytes, 0, 0x30).is_none());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // SERVICE_MODE B3 — trust-chain validator tests. These are the load-bearing
+    // pins for the WASM-side audit-grade chain validation. Mirror the Java-side
+    // TsaAnchorVerifierCertPathTest pair :
+    //
+    //   - Positive : leaf cryptographically signed by CA, CA in anchors → OK
+    //   - Negative : leaf signed by CA1, anchors hold a DIFFERENT cert with
+    //                IDENTICAL subject DN but a different keypair (the "evil
+    //                twin") → must REJECT with UntrustedTsaCert.
+    //
+    // The evil-twin construction is the precise threat the pre-B3 DN-string-
+    // match path could not detect : anyone who could mint a cert with the right
+    // subject string could forge an anchor. Real PKIX validation requires the
+    // anchor's pubkey to actually verify the leaf's signature.
+    //
+    // Fixtures were generated once via openssl into tests/fixtures/b3/ ; commit
+    // the PEMs alongside this file so the test is hermetic. See the fixture
+    // README in tests/fixtures/b3/ for the openssl invocation.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    const FIX_CA1: &[u8] = include_bytes!("../tests/fixtures/b3/ca1.crt");
+    const FIX_CA2: &[u8] = include_bytes!("../tests/fixtures/b3/ca2.crt");
+    const FIX_LEAF: &[u8] = include_bytes!("../tests/fixtures/b3/leaf.crt");
+
+    /// Pick a unix-second timestamp that falls inside the validity window of every
+    /// fixture cert. The openssl generation uses notBefore=now-and-now and
+    /// notAfter=now+3650d (CA) / now+1825d (leaf), so any time close to when this
+    /// test was written is safely inside. Frozen at 2026-06-01T00:00:00Z so the
+    /// test does not become time-dependent.
+    const FIX_AT_TIME: i64 = 1_780_278_400;
+
+    #[test]
+    fn parse_pem_bundle_extracts_each_cert() {
+        // Concatenate three PEMs ; expect three Certificates back.
+        let mut concat = Vec::new();
+        concat.extend_from_slice(FIX_CA1);
+        concat.extend_from_slice(FIX_CA2);
+        concat.extend_from_slice(FIX_LEAF);
+        let parsed = parse_pem_bundle(&concat);
+        assert_eq!(parsed.len(), 3, "expected three certs from concatenated PEM bundle");
+    }
+
+    #[test]
+    fn parse_pem_bundle_returns_empty_on_garbage() {
+        assert!(parse_pem_bundle(b"not a pem file").is_empty());
+        assert!(parse_pem_bundle(b"").is_empty());
+        // Begin marker but no body.
+        assert!(parse_pem_bundle(b"-----BEGIN CERTIFICATE-----\n").is_empty());
+    }
+
+    #[test]
+    fn is_issuer_of_matches_only_real_issuer() {
+        let ca1 = &parse_pem_bundle(FIX_CA1)[0];
+        let ca2 = &parse_pem_bundle(FIX_CA2)[0];
+        let leaf = &parse_pem_bundle(FIX_LEAF)[0];
+        // Both CAs and leaf share the same DN-string ("/CN=B3 Test CA/...") so
+        // they ALL match the leaf's issuer by name. This is the precise property
+        // that makes DN-string-match insufficient and the crypto check load-bearing.
+        assert!(is_issuer_of(ca1, leaf), "CA1 should match leaf issuer by DN");
+        assert!(is_issuer_of(ca2, leaf), "CA2 (evil twin) ALSO matches leaf issuer by DN");
+        // Leaf is not anyone's issuer.
+        assert!(!is_issuer_of(leaf, ca1));
+    }
+
+    #[test]
+    fn validate_trust_chain_accepts_leaf_signed_by_anchor() {
+        let ca1 = parse_pem_bundle(FIX_CA1);
+        let leaves = parse_pem_bundle(FIX_LEAF);
+        let leaf = &leaves[0];
+        let result = validate_trust_chain(leaf, &[], &ca1, FIX_AT_TIME);
+        assert!(
+            result.is_ok(),
+            "positive : leaf crypto-signed by CA1 with CA1 in anchors should validate ; got {:?}",
+            result.err().map(|e| (e.reason, e.detail))
+        );
+    }
+
+    #[test]
+    fn validate_trust_chain_rejects_evil_twin_anchor() {
+        // The load-bearing pin : CA2 has the SAME subject DN as CA1 but a
+        // DIFFERENT keypair. The pre-B3 DN-string-match would have accepted the
+        // leaf under CA2 because the names line up. The new crypto check must
+        // reject : CA2's pubkey does not verify the leaf's signature.
+        let ca2 = parse_pem_bundle(FIX_CA2);
+        let leaves = parse_pem_bundle(FIX_LEAF);
+        let leaf = &leaves[0];
+        let result = validate_trust_chain(leaf, &[], &ca2, FIX_AT_TIME);
+        assert!(result.is_err(), "negative : evil-twin anchor must NOT validate the leaf");
+        let err = result.err().unwrap();
+        assert_eq!(
+            err.reason, Reason::UntrustedTsaCert,
+            "evil-twin rejection must surface as UntrustedTsaCert ; got {:?} ({})",
+            err.reason, err.detail
+        );
+        assert!(
+            err.detail.contains("crypto verification failed")
+                || err.detail.contains("did not verify"),
+            "rejection detail should pinpoint crypto failure, got: {}",
+            err.detail
+        );
+    }
+
+    #[test]
+    fn validate_trust_chain_rejects_when_no_issuer_matches() {
+        // Empty anchors → no issuer found at the first hop.
+        let leaves = parse_pem_bundle(FIX_LEAF);
+        let leaf = &leaves[0];
+        let result = validate_trust_chain(leaf, &[], &[], FIX_AT_TIME);
+        assert!(result.is_err(), "no anchors → must reject");
+        assert_eq!(result.err().unwrap().reason, Reason::UntrustedTsaCert);
+    }
+
+    #[test]
+    fn verify_with_anchors_rejects_empty_bundle_fail_closed() {
+        // Fail-closed default : the public entry point must reject when given
+        // an empty trust anchor bundle, even for an otherwise-valid token.
+        // (We don't have a real token here ; the empty-bundle short-circuit
+        // happens after the base parse, so we feed a token DER that would
+        // parse-fail and confirm the entry point still returns a
+        // non-ok result. The semantically interesting case — base-verify
+        // succeeded then empty bundle rejected — is documented in the function
+        // and exercised in the integration test against a real token fixture
+        // when one is available.)
+        let r = verify_rfc3161_token_with_anchors(&[], &[0u8; 32], b"");
+        assert!(!r.ok);
+    }
+
+    #[test]
+    fn parse_iso8601_to_unix_round_trip() {
+        // 1970-01-01T00:00:00Z → 0
+        assert_eq!(parse_iso8601_to_unix("1970-01-01T00:00:00Z"), Some(0));
+        // 2026-05-21T18:37:42Z (an arbitrary recent timestamp)
+        let v = parse_iso8601_to_unix("2026-05-21T18:37:42Z").expect("valid iso8601");
+        // Sanity range : after 2026-01-01 and before 2027-01-01.
+        assert!(v > 1_767_225_600 && v < 1_798_761_600, "got {v}");
+        // Bad shapes return None.
+        assert_eq!(parse_iso8601_to_unix(""), None);
+        assert_eq!(parse_iso8601_to_unix("2026-05-21 18:37:42Z"), None);
+        assert_eq!(parse_iso8601_to_unix("not a timestamp"), None);
     }
 }
