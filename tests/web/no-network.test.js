@@ -143,15 +143,20 @@ async function main() {
   //    fixture and trigger verification. This is the realistic worst-case
   //    for accidental outbound calls (e.g. someone adds an analytics ping
   //    on verdict).
-  const sampleFile = path.join(WEB_DIR, "sample-payments.ctp");
+  // The pre-2026-05-21 sample was sample-payments.ctp ; the .ctp landing
+  // surface was retired in that cleanup, and the bundle sample is now what
+  // the browser verifier actually accepts. The network-leak surface is the
+  // same regardless of the fixture chosen — we just need a real verification
+  // round-trip after page load.
+  const sampleFile = path.join(WEB_DIR, "sample-evidence-bundle.zip");
   if (fs.existsSync(sampleFile)) {
     const picker = await page.$("#picker");
     if (picker) {
       await picker.setInputFiles(sampleFile);
-      // Wait for the evidence section to populate, then settle the network.
+      // Wait for the bundle-result banner to populate, then settle the network.
       await page.waitForFunction(
         () => {
-          const v = document.querySelector("#verdict-label");
+          const v = document.querySelector("#bundle-verdict-label");
           return v && v.textContent && v.textContent.trim().length > 0;
         },
         { timeout: 10_000 },

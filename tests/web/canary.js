@@ -168,8 +168,11 @@ function pickFixtures() {
     ...f,
     abs: path.join(FIXTURES_DIR, f.rel),
   }));
-  // Fallback to bundled samples next to the canary script's web assets.
-  const fallbackDir = path.resolve(__dirname, "..", "..", "web");
+  // Fallback to bundled samples under tests/web/fixtures/. The samples used
+  // to live in web/ but were moved out of the public site in the 2026-05-21
+  // .ctp-landing cleanup ; they remain in-repo as canary fallback fixtures
+  // so this gate stays runnable when the cross-impl corpus isn't checked out.
+  const fallbackDir = path.resolve(__dirname, "fixtures");
   const fallbackOk = FALLBACK_FIXTURES.every((f) =>
     fs.existsSync(path.join(fallbackDir, f.rel)),
   );

@@ -39,8 +39,8 @@
     <label class="drop card" id="drop">
       <strong>Drop file here</strong>
       <p>or click to choose a file</p>
-      <p class="drop-formats">Accepts: <code>.zip</code> bundle, <code>.ctp</code> witness, <code>.pdf</code>/<code>.json</code>/<code>.xml</code> report</p>
-      <input type="file" id="picker" accept=".ctp,.zip,.pdf,.json,.xml,application/octet-stream,application/zip">
+      <p class="drop-formats">Accepts: <code>.zip</code> bundle, <code>.pdf</code>/<code>.json</code>/<code>.xml</code> report</p>
+      <input type="file" id="picker" accept=".zip,.pdf,.json,.xml,application/octet-stream,application/zip">
     </label>
     <!-- CARVETRACE.V04.VERIFIER_BRANDING Phase 05 — public-key input.
          Bundles + signed reports need the producer's PEM to verify the
@@ -71,10 +71,8 @@
     <p class="privacy">🔒 Your file never leaves your browser. No upload. No tracking. Open the network tab to confirm zero requests after page load.</p>
     <p class="privacy">
       Don't have a file? Try a
-      <a href="./sample-evidence-bundle.zip">valid sample bundle</a>,
-      a <a href="./sample-evidence-bundle-tampered.zip">tampered sample bundle</a>,
-      or the legacy <a href="./sample-payments.ctp">.ctp sample</a> /
-      <a href="./sample-payments-tampered.ctp">tampered sample</a>
+      <a href="./sample-evidence-bundle.zip">valid sample bundle</a>
+      or a <a href="./sample-evidence-bundle-tampered.zip">tampered sample bundle</a>
       (synthetic proofs bundled with this site).
     </p>
 
@@ -99,8 +97,7 @@
 
     <!-- CARVETRACE.V04.VERIFIER_BRANDING Phase 05 — bundle verification result.
          Hidden by default ; shown when the dropped file is a v0.4 evidence
-         bundle ZIP. The .ctp evidence-summary section below is hidden in
-         that case (one panel at a time, no mixed rendering).
+         bundle ZIP.
 
          **Verdict honesty parity** (Phase 4a → Phase 05 non-regression) :
          the scope-text + "Not yet verified" sections mirror the Java
@@ -151,79 +148,19 @@
       </section>
     </section>
 
-    <!-- Evidence summary panel. Section IDs mirror the server-side
-         EvidenceSummaryRenderer so the print output matches the
-         downloadable PDF from carvetrace-verify --summary pdf. The editorial
-         pass breaks the inner sections into individual elevated cards so
-         each surface (verdict, custody, chain, checks, trust model, footer)
-         stands as its own piece of evidence. -->
-    <section id="evidence" aria-live="polite">
-      <div class="evidence-summary">
-        <section class="summary-header card">
-          <h1>Cryptographic Evidence Summary</h1>
-          <div class="verdict" id="verdict" role="status">
-            <div class="verdict-header">
-              <span class="verdict-icon" id="verdict-icon" aria-hidden="true"></span>
-              <span class="verdict-label" id="verdict-label"></span>
-            </div>
-            <span class="verdict-detail" id="verdict-detail"></span>
-          </div>
-          <table class="evidence-table">
-            <tbody id="header-body"></tbody>
-          </table>
-        </section>
-
-        <section class="custody card">
-          <h2>Chain of Custody</h2>
-          <table class="evidence-table">
-            <tbody id="custody-body"></tbody>
-          </table>
-        </section>
-
-        <!-- Chain structure visualisation in its own card so the SVG has
-             room to breathe. Populated at runtime by renderChainViz() in
-             main.js from chain_summary(bytes). Hidden when parse fails or
-             the proof carries no anchors. The legacy "illustrative" caption
-             was removed — no fake circles when real data is unavailable,
-             hide the viz instead. -->
-        <section class="chain-viz-card card" id="chain-viz-card" hidden>
-          <h2>Chain of Events</h2>
-          <div class="chain-viz" id="chain-viz"></div>
-        </section>
-
-        <section class="checks card">
-          <h2>Cryptographic Verification</h2>
-          <ul class="checks-list" id="checks-body"></ul>
-          <div class="attribution" id="attribution" style="display:none">
-            <strong>First failure attribution.</strong>
-            <span id="attribution-text"></span>
-          </div>
-          <div class="warnings" id="warnings" style="display:none">
-            <strong>Warnings (advisory, do not affect the verdict).</strong>
-            <ul id="warnings-list"></ul>
-          </div>
-        </section>
-
-        <section class="trust-model card">
-          <h2>Verification Trust Model</h2>
-          <p>This evidence summary verifies that the records in the analyzed file have not been altered since they were originally signed by the producer. Verification uses cryptographic chain integrity and ECDSA P-256 signature validation against the producer's public key. The CarveTrace verifier is open source (Apache 2.0); this summary can be reproduced by anyone with access to the source <code>.ctp</code> file using the <code>carvetrace-verify</code> CLI or this verify.carvetrace.com browser verifier.</p>
-          <p><strong>Scope of this verifier.</strong> This browser-side WASM verifier validates chain integrity, schema hashes, and the ECDSA proof signature. This <code>.ctp</code> format does not embed a top-level RFC 3161 timestamp. TSA anchoring, when used, is per-event and verified by the Java/Python verifiers.</p>
-          <p class="source-link">Source: <span class="mono">https://github.com/aryamind-tech/carvetrace-verify-wasm</span></p>
-        </section>
-
-        <section class="verifier-footer card">
-          <h2>Verifier Metadata</h2>
-          <table class="evidence-table">
-            <tbody>
-              <tr><th>Verifier</th><td id="footer-verifier">carvetrace-verify-wasm (browser)</td></tr>
-              <tr><th>Build</th><td id="footer-build" class="mono">unknown</td></tr>
-              <tr><th>Cryptographic suite</th><td>ECDSA-P256-SHA256</td></tr>
-              <tr><th>CTP specification</th><td>CTP_SPEC v1.1.2</td></tr>
-              <tr><th>CarveTrace technical specification</th><td>carvetrace technical spec v3.1</td></tr>
-            </tbody>
-          </table>
-        </section>
-      </div>
+    <!-- Format-not-supported panel. Shown when the dropped file is anything
+         other than a v0.4 evidence bundle ZIP. The browser verifier's scope
+         is intentionally narrow ; the carvetrace-verify CLI handles the
+         broader format matrix (per-event RFC 3161 token validation, raw
+         report rendering, etc.). -->
+    <section id="format-not-supported" hidden aria-live="polite">
+      <section class="card unsupported-format-card">
+        <h1>Format not supported by this verifier</h1>
+        <p>This browser verifier currently accepts <strong>CarveTrace evidence bundle ZIPs</strong> only.</p>
+        <p>For <code id="format-not-supported-format">other</code> files, use the
+          <a href="https://github.com/aryamind-tech/carvetrace-verify"><code>carvetrace-verify</code> CLI</a>,
+          which covers the full report + raw-event verification surface.</p>
+      </section>
     </section>
   </main>
   <footer class="site-footer">
@@ -234,6 +171,7 @@
       <a href="https://github.com/aryamind-tech/carvetrace">about CarveTrace</a>
     </p>
     <p>Built from the same canonical schema as the Java verifier; results are byte-for-byte identical.</p>
+    <p class="footer-build-line">Build: <span id="footer-build" class="mono">unknown</span></p>
   </footer>
   <script type="module" src="./main.js"></script>
 </body>

@@ -14,24 +14,12 @@
  * limitations under the License.
  */
 
-import init, { verify_ctp, chain_summary, detect_input_type } from "./pkg/carvetrace_verify_wasm.js";
+import init, { detect_input_type } from "./pkg/carvetrace_verify_wasm.js";
 import { verifyBundle } from "./bundle_verifier.js";
 
 const drop = document.getElementById("drop");
 const picker = document.getElementById("picker");
-const evidence = document.getElementById("evidence");
 const actions = document.getElementById("actions");
-const verdict = document.getElementById("verdict");
-const verdictIcon = document.getElementById("verdict-icon");
-const verdictLabel = document.getElementById("verdict-label");
-const verdictDetail = document.getElementById("verdict-detail");
-const headerBody = document.getElementById("header-body");
-const custodyBody = document.getElementById("custody-body");
-const checksBody = document.getElementById("checks-body");
-const attribution = document.getElementById("attribution");
-const attributionText = document.getElementById("attribution-text");
-const warningsBox = document.getElementById("warnings");
-const warningsList = document.getElementById("warnings-list");
 const printBtn = document.getElementById("print-pdf");
 const copyUrlBtn = document.getElementById("copy-url");
 const footerBuild = document.getElementById("footer-build");
@@ -109,7 +97,8 @@ copyUrlBtn.addEventListener("click", async () => {
 const pubkeyInput = document.getElementById("pubkey-input");
 const pubkeyPicker = document.getElementById("pubkey-picker");
 const bundleResultPanel = document.getElementById("bundle-result");
-const ctpEvidencePanel = document.getElementById("evidence");
+const unsupportedFormatPanel = document.getElementById("format-not-supported");
+const unsupportedFormatLabel = document.getElementById("format-not-supported-format");
 
 if (pubkeyPicker) {
   pubkeyPicker.addEventListener("change", async () => {
@@ -118,6 +107,17 @@ if (pubkeyPicker) {
     pubkeyInput.value = text;
   });
 }
+
+// Human-facing label for the input-type sniff (`detect_input_type` returns).
+// The .ctp path was removed in the 2026-05-21 cleanup ; this map intentionally
+// surfaces ".ctp" only as an unsupported-format hint, never as a verifier route.
+const FORMAT_LABELS = {
+  bundle_zip: ".zip bundle",
+  ctp_envelope: ".ctp witness (no longer verified in-browser)",
+  pdf: ".pdf report",
+  json: ".json report",
+  unknown: "this file type",
+};
 
 async function handleFile(file) {
   await wasmReady;
@@ -131,7 +131,7 @@ async function handleFile(file) {
   try {
     inputType = detect_input_type(bytes);
   } catch (e) {
-    /* fall through to legacy verify_ctp path which has its own error reporting */
+    /* inputType stays "unknown" ; the unsupported-format panel below handles it */
   }
 
   if (inputType === "bundle_zip") {
@@ -139,39 +139,25 @@ async function handleFile(file) {
     return;
   }
 
-  // Legacy .ctp / unknown path : same as before Phase 05.
-  if (bundleResultPanel) bundleResultPanel.hidden = true;
-  if (ctpEvidencePanel) ctpEvidencePanel.hidden = false;
+  // Anything else : render the unsupported-format card. The browser verifier's
+  // surface is intentionally narrow ; the carvetrace-verify CLI handles the
+  // broader report / raw-event matrix (per-event RFC 3161 token validation
+  // requires the BouncyCastle + RFC 5280 stack which we won't carry in WASM).
+  renderUnsupportedFormat(inputType);
+}
 
-  const fileSha = await sha256Hex(bytes);
-  let result;
-  try {
-    result = verify_ctp(bytes);
-  } catch (e) {
-    result = {
-      result: "ERROR",
-      checks: { file_format: "FAIL" },
-      failure: { check: "file_format", reason: String(e), attribution: "wasm" },
-      subject: {},
-      warnings: [],
-      events_verified: 0,
-    };
+function renderUnsupportedFormat(inputType) {
+  if (bundleResultPanel) bundleResultPanel.hidden = true;
+  if (unsupportedFormatPanel) unsupportedFormatPanel.hidden = false;
+  if (unsupportedFormatLabel) {
+    unsupportedFormatLabel.textContent = FORMAT_LABELS[inputType] || FORMAT_LABELS.unknown;
   }
-  // chain_summary is a read-only structural projection — never throws when
-  // parsing succeeds; on parse failure returns { parse_ok: false }. We pass
-  // an empty object to the renderer in that case so it can fall back.
-  let chain = { parse_ok: false };
-  try {
-    chain = chain_summary(bytes);
-  } catch (e) {
-    /* chain stays { parse_ok: false }; renderer hides the viz */
-  }
-  renderEvidence(file.name, fileSha, result, chain);
+  if (actions) actions.classList.add("shown");
 }
 
 async function handleBundleFile(file, bytes) {
-  // Hide the .ctp evidence panel ; show the bundle panel.
-  if (ctpEvidencePanel) ctpEvidencePanel.hidden = true;
+  // Hide the unsupported-format panel ; show the bundle panel.
+  if (unsupportedFormatPanel) unsupportedFormatPanel.hidden = true;
   if (bundleResultPanel) bundleResultPanel.hidden = false;
 
   // Public key sourcing : the operator-pasted PEM (if any) takes precedence.
@@ -288,41 +274,13 @@ function formatBytes(n) {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-async function sha256Hex(bytes) {
-  const buf = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function groupHex(hex) {
-  let out = "";
-  for (let i = 0; i < hex.length; i++) {
-    if (i > 0 && i % 8 === 0) out += " ";
-    out += hex.charAt(i);
-  }
-  return out;
-}
-
-function formatHlc(hlc) {
-  // Proto3 default for an unset i64 is 0. The Rust verifier hands us 0 in
-  // that case; we surface an em-dash rather than the legacy "(unset)" string
-  // so the absence is visually consistent with other no-data cells.
-  if (!hlc) return "—";
-  try {
-    return new Date(hlc).toISOString();
-  } catch (e) {
-    return String(hlc);
-  }
-}
-
 // --------------------------------------------------------------------------
 // Design-system primitives
 // --------------------------------------------------------------------------
 
-// Inline SVG icons — sized 16x16 unless otherwise stated. Kept as raw markup
-// (rather than imported assets) because CSP forbids external resources and
-// the icon count is small enough that runtime cost is negligible.
+// Inline SVG icons consumed by the bundle-result panel. The pre-2026-05-21
+// .ctp evidence panel used a larger icon set (triangleWarn, verdictCheck /
+// verdictX / verdictWarn) ; those were removed alongside the panel.
 const SVG_ICONS = {
   checkCircle:
     '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
@@ -334,407 +292,4 @@ const SVG_ICONS = {
     '<circle cx="8" cy="8" r="7" fill="#cf222e"/>' +
     '<path d="M5.3 5.3l5.4 5.4M10.7 5.3l-5.4 5.4" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>' +
     '</svg>',
-  triangleWarn:
-    '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-    '<path d="M8 1.5l7 12H1z" fill="#9a6700"/>' +
-    '<rect x="7.25" y="5.5" width="1.5" height="4.5" fill="#ffffff"/>' +
-    '<rect x="7.25" y="11" width="1.5" height="1.5" fill="#ffffff"/>' +
-    '</svg>',
-  verdictCheck:
-    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-    '<circle cx="12" cy="12" r="10.5" fill="#0a7c3a"/>' +
-    '<path d="M7 12.2l3.4 3.3 7-7" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' +
-    '</svg>',
-  verdictX:
-    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-    '<circle cx="12" cy="12" r="10.5" fill="#cf222e"/>' +
-    '<path d="M8 8l8 8M16 8l-8 8" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>' +
-    '</svg>',
-  verdictWarn:
-    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-    '<path d="M12 2.5l10.5 18h-21z" fill="#9a6700"/>' +
-    '<rect x="11.1" y="8.5" width="1.8" height="7" fill="#ffffff"/>' +
-    '<rect x="11.1" y="16.6" width="1.8" height="2" fill="#ffffff"/>' +
-    '</svg>',
 };
-
-// Render a PASS/FAIL/SKIP badge as inline SVG icon + label text. Returns an
-// HTMLSpanElement so the caller can append it directly into a list item.
-function renderCheckBadge(status) {
-  const span = document.createElement("span");
-  span.className = "check-badge";
-  let icon = SVG_ICONS.triangleWarn;
-  let label = "Skip";
-  let cls = "skip";
-  if (status === "PASS") {
-    icon = SVG_ICONS.checkCircle;
-    label = "Pass";
-    cls = "pass";
-  } else if (status === "FAIL") {
-    icon = SVG_ICONS.xCircle;
-    label = "Fail";
-    cls = "fail";
-  }
-  span.classList.add(cls);
-  // Build the badge via a template; the SVG markup is constant and trusted,
-  // the status label is constant per branch.
-  span.innerHTML = icon + '<span class="check-label">' + label + "</span>";
-  return span;
-}
-
-// Append a two-column evidence row. `valueHtml` is trusted internal markup
-// (built from sanitised strings or groupHex output); user-controlled fields
-// must go through rowAppendText instead.
-function rowAppend(tbody, label, valueHtml) {
-  const tr = document.createElement("tr");
-  const th = document.createElement("th");
-  th.textContent = label;
-  const td = document.createElement("td");
-  td.innerHTML = valueHtml;
-  tr.appendChild(th);
-  tr.appendChild(td);
-  tbody.appendChild(tr);
-}
-
-function rowAppendText(tbody, label, valueText) {
-  const tr = document.createElement("tr");
-  const th = document.createElement("th");
-  th.textContent = label;
-  const td = document.createElement("td");
-  td.textContent = valueText;
-  tr.appendChild(th);
-  tr.appendChild(td);
-  tbody.appendChild(tr);
-}
-
-// Render the chain visualisation from chain_summary() output. Hidden when
-// parse failed or no anchors are present — no inventive content.
-//
-// Editorial spec (Phase 6):
-//   - viewBox 600x160, breathing room around circles + labels
-//   - circle diameter 24px (radius 12) for non-spotlight, 28px (radius 14)
-//     for spotlight; spotlight gets an outer ring at 30% opacity for
-//     extra weight
-//   - lines 2px stroke, #d4d4d4
-//   - spotlight: fill #0d4f4f (brand teal), stroke #0d4f4f
-//   - non-spotlight: fill #fff, stroke #999, stroke-width 1.5
-//   - hash labels: 11px JetBrains Mono, gray #737373
-//   - spotlight label: hash + secondary "Verified event" in accent
-//   - chain length > 5: 5 circles with the spotlight centred, plus
-//     "… X events before" / "… Y events after" textual ellipsis labels
-//   - chain length == 1: single centred spotlight circle, "Single-event
-//     chain" caption
-//   - caption: "Chain of N events. Spotlighted event verified above."
-function renderChainViz(chain) {
-  const host = document.getElementById("chain-viz");
-  const card = document.getElementById("chain-viz-card");
-  if (!host) return;
-  host.innerHTML = "";
-  if (!chain || !chain.parse_ok || !chain.anchors || chain.anchors.length === 0) {
-    host.hidden = true;
-    if (card) card.hidden = true;
-    return;
-  }
-  host.hidden = false;
-  if (card) card.hidden = false;
-
-  const anchors = chain.anchors;
-  const totalEvents = chain.total_events || 0;
-  const anchorCount = anchors.length;
-  // chain_summary now ships spotlighted_index; fall back to last-anchor
-  // if a legacy payload arrives without it.
-  const spotIndex = (typeof chain.spotlighted_index === "number" && chain.spotlighted_index >= 0)
-    ? chain.spotlighted_index
-    : (anchorCount - 1);
-
-  // Layout coordinates (viewBox 600x160 — taller for label breathing room).
-  const VB_W = 600;
-  const VB_H = 160;
-  const left = 80;
-  const right = 520;
-  const cy = 70;          // centre line slightly above middle to leave room for two label lines
-  const labelY = 108;     // primary hash label
-  const subLabelY = 128;  // optional "Verified event" line on the spotlight
-  const radius = 12;
-  const spotlightRadius = 14;
-
-  // Brand palette
-  const ACCENT = "#0d4f4f";
-  const LINE = "#d4d4d4";
-  const RING_BORDER = "#999999";
-  const LABEL_GRAY = "#737373";
-
-  // Choose which anchors render visually and where each sits.
-  let visualNodes;
-  let leadingHidden = 0;   // count of real anchors collapsed before the visible window
-  let trailingHidden = 0;  // count of real anchors collapsed after the visible window
-  if (anchorCount === 1) {
-    visualNodes = [{
-      kind: "node",
-      a: anchors[0],
-      cx: VB_W / 2,
-      spotlight: true,
-      singleChain: true,
-    }];
-  } else if (anchorCount <= 5) {
-    const step = (right - left) / (anchorCount - 1);
-    visualNodes = anchors.map((a, i) => ({
-      kind: "node",
-      a,
-      cx: left + step * i,
-      spotlight: i === spotIndex,
-    }));
-  } else {
-    // > 5 anchors: show 5 circles with spotlight centred on spotIndex.
-    // The visible window is { spotIndex-2, spotIndex-1, spotIndex,
-    // spotIndex+1, spotIndex+2 } clamped to valid indices, with the
-    // collapse counts surfaced as textual ellipsis labels.
-    const half = 2;
-    let start = spotIndex - half;
-    let end = spotIndex + half;
-    if (start < 0) {
-      end += -start;
-      start = 0;
-    }
-    if (end > anchorCount - 1) {
-      start -= (end - (anchorCount - 1));
-      end = anchorCount - 1;
-    }
-    if (start < 0) start = 0;
-    const visibleCount = end - start + 1; // up to 5
-    const step = (right - left) / (visibleCount - 1);
-    leadingHidden = start;
-    trailingHidden = (anchorCount - 1) - end;
-    visualNodes = [];
-    for (let i = start; i <= end; i++) {
-      visualNodes.push({
-        kind: "node",
-        a: anchors[i],
-        cx: left + step * (i - start),
-        spotlight: i === spotIndex,
-      });
-    }
-  }
-
-  const monoStack = "'JetBrains Mono', 'SF Mono', Menlo, monospace";
-  let svgInner = "";
-
-  // Connecting line — single straight line under the row of circles.
-  if (visualNodes.length > 1) {
-    const firstCx = visualNodes[0].cx;
-    const lastCx = visualNodes[visualNodes.length - 1].cx;
-    svgInner +=
-      '<line x1="' + firstCx + '" y1="' + cy + '" x2="' + lastCx + '" y2="' + cy +
-      '" stroke="' + LINE + '" stroke-width="2"/>';
-  }
-
-  // "Leading" / "trailing" ellipsis labels (only when collapsed).
-  if (leadingHidden > 0) {
-    const txt = "… " + leadingHidden + " event" + (leadingHidden === 1 ? "" : "s") + " before";
-    svgInner +=
-      '<text x="' + (left - 8) + '" y="' + (cy + 4) + '" text-anchor="end" font-family="' +
-      monoStack + '" font-size="11" fill="' + LABEL_GRAY + '">' + txt + '</text>';
-  }
-  if (trailingHidden > 0) {
-    const txt = "… " + trailingHidden + " event" + (trailingHidden === 1 ? "" : "s") + " after";
-    svgInner +=
-      '<text x="' + (right + 8) + '" y="' + (cy + 4) + '" text-anchor="start" font-family="' +
-      monoStack + '" font-size="11" fill="' + LABEL_GRAY + '">' + txt + '</text>';
-  }
-
-  // Draw circles + hash labels.
-  for (const n of visualNodes) {
-    if (n.spotlight) {
-      // Outer ring at 30% opacity for visual weight.
-      svgInner +=
-        '<circle cx="' + n.cx + '" cy="' + cy + '" r="' + (spotlightRadius + 6) +
-        '" fill="' + ACCENT + '" fill-opacity="0.18" stroke="none"/>';
-      svgInner +=
-        '<circle cx="' + n.cx + '" cy="' + cy + '" r="' + spotlightRadius +
-        '" fill="' + ACCENT + '" stroke="' + ACCENT + '" stroke-width="2"/>';
-    } else {
-      svgInner +=
-        '<circle cx="' + n.cx + '" cy="' + cy + '" r="' + radius +
-        '" fill="#ffffff" stroke="' + RING_BORDER + '" stroke-width="1.5"/>';
-    }
-    const labelColor = n.spotlight ? ACCENT : LABEL_GRAY;
-    const labelWeight = n.spotlight ? "600" : "400";
-    const labelText = (n.a && n.a.hash) ? n.a.hash : "—";
-    svgInner +=
-      '<text x="' + n.cx + '" y="' + labelY + '" text-anchor="middle" font-family="' +
-      monoStack + '" font-size="11" fill="' + labelColor +
-      '" font-weight="' + labelWeight + '">' + labelText + '</text>';
-    if (n.spotlight) {
-      const subText = n.singleChain ? "Single-event chain" : "Verified event";
-      svgInner +=
-        '<text x="' + n.cx + '" y="' + subLabelY + '" text-anchor="middle" font-family="' +
-        monoStack + '" font-size="10" fill="' + ACCENT + '" font-weight="500">' + subText + '</text>';
-    }
-  }
-
-  const svg =
-    '<svg viewBox="0 0 ' + VB_W + ' ' + VB_H + '" preserveAspectRatio="xMidYMid meet" ' +
-    'role="img" aria-label="Chain of events visualisation">' +
-    svgInner +
-    '</svg>';
-
-  // Caption — factual, no "illustrative" hedge.
-  const eventsBlurb = totalEvents + " event" + (totalEvents === 1 ? "" : "s");
-  const caption =
-    '<p class="chain-caption">Chain of ' + eventsBlurb +
-    '. Spotlighted event verified above.</p>';
-
-  host.innerHTML = svg + caption;
-}
-
-// Render the verdict header — SVG icon + H2-styled label + supporting prose.
-function renderVerdict(r) {
-  // Reset state.
-  verdict.className = "verdict";
-  let verdictClass = "error";
-  let verdictIconMarkup = SVG_ICONS.verdictWarn;
-  let verdictLabelText = "ERROR";
-  let verdictDetailText = "Verification could not run to completion.";
-  if (r.result === "VERIFIED") {
-    verdictClass = "verified";
-    verdictIconMarkup = SVG_ICONS.verdictCheck;
-    verdictLabelText = "Verified";
-    verdictDetailText = "All cryptographic checks passed.";
-  } else if (r.result === "FAILED") {
-    verdictClass = "failed";
-    verdictIconMarkup = SVG_ICONS.verdictX;
-    verdictLabelText = "Failed";
-    verdictDetailText = r.failure
-      ? r.failure.reason
-      : "One or more cryptographic checks failed.";
-  } else {
-    verdictLabelText = "Error";
-  }
-  verdict.classList.add(verdictClass);
-  verdictIcon.innerHTML = verdictIconMarkup;
-  verdictLabel.textContent = verdictLabelText;
-  verdictDetail.textContent = verdictDetailText;
-}
-
-function renderEvidence(fileName, fileShaHex, r, chain) {
-  evidence.classList.add("shown");
-  actions.classList.add("shown");
-
-  renderVerdict(r);
-
-  // Header table.
-  headerBody.innerHTML = "";
-  rowAppendText(headerBody, "File analyzed", fileName);
-  rowAppend(
-    headerBody,
-    "File SHA-256",
-    '<span class="hash">' + groupHex(fileShaHex) + "</span>",
-  );
-  rowAppendText(headerBody, "Generated (UTC)", new Date().toISOString());
-  // Embedded timestamp row.
-  // The .ctp witness-proof format (CtpWitnessProof, proto v1) has no
-  // top-level RFC 3161 timestamp field — see RECON_EDITORIAL.md §1.
-  // Per-event RFC 3161 tokens may exist inside individual lifecycle / AI
-  // event payloads, but those are not decoded by this verifier (full TSA
-  // validation lives in the Java/Python verifiers where the RFC 3161 /
-  // CMS / ASN.1 stack is available). The honest phrasing — "Not supported
-  // by this format version" — beats a misleading em-dash that would read
-  // as "no TSA was used at all".
-  rowAppend(
-    headerBody,
-    "Embedded timestamp",
-    '<span class="muted">Not supported by this format version</span>' +
-      '<span class="subtitle">Per-event RFC 3161 tokens, when present in lifecycle/AI events, are validated by the Java and Python verifiers.</span>',
-  );
-  rowAppendText(headerBody, "Verifier identity", "carvetrace-verify-wasm (browser)");
-
-  // Chain of custody. NOTE: the WASM verifier's exposed JSON does not
-  // include the producer key fingerprint or the per-anchor hashes at
-  // v0.1.0. The browser surface shows what's available; for a complete
-  // forensic-grade summary (including fingerprint and event manifest)
-  // run `carvetrace-verify --summary pdf`. This is documented in
-  // EXECUTION_NOTES.md and is a tracked v0.2.0 follow-up.
-  custodyBody.innerHTML = "";
-  const subject = r.subject || {};
-  rowAppendText(
-    custodyBody,
-    "Producer identifier",
-    subject.producer_id || "(none)",
-  );
-  rowAppendText(custodyBody, "Log identifier", subject.log || "(none)");
-  rowAppendText(
-    custodyBody,
-    "Events covered",
-    String(subject.event_count ?? 0),
-  );
-  // HLC range is only meaningful when at least one endpoint is set. Proto3
-  // gives us 0 for unset i64; in that case suppress the row entirely rather
-  // than render a misleading "0 -> 0" range.
-  const fromHlc = subject.from_hlc ?? 0;
-  const toHlc = subject.to_hlc ?? 0;
-  if (fromHlc !== 0 || toHlc !== 0) {
-    rowAppendText(
-      custodyBody,
-      "HLC range",
-      fromHlc +
-        " -> " +
-        toHlc +
-        "  (" +
-        formatHlc(fromHlc) +
-        " -> " +
-        formatHlc(toHlc) +
-        ")",
-    );
-  }
-  rowAppendText(
-    custodyBody,
-    "Producer key fingerprint",
-    "(not exposed by browser verifier; run carvetrace-verify --summary pdf for full evidence)",
-  );
-
-  // Chain visualisation. chain_summary() is read-only and never throws on
-  // parse success; on failure the renderer hides the viz entirely rather
-  // than show inventive content. When data is present we render the actual
-  // anchor count and adapt the SVG layout to it.
-  renderChainViz(chain);
-
-  // Cryptographic checks — emitted as <li> entries with a name span on the
-  // left and a renderCheckBadge() result span on the right.
-  checksBody.innerHTML = "";
-  for (const [name, status] of Object.entries(r.checks || {})) {
-    const li = document.createElement("li");
-    const nameSpan = document.createElement("span");
-    nameSpan.className = "check-name";
-    nameSpan.textContent = name.replace(/_/g, " ");
-    li.appendChild(nameSpan);
-    li.appendChild(renderCheckBadge(status));
-    checksBody.appendChild(li);
-  }
-
-  // Failure attribution.
-  if (r.failure) {
-    attribution.style.display = "block";
-    attributionText.textContent =
-      " Check: " +
-      r.failure.check +
-      "; attributed to: " +
-      r.failure.attribution +
-      "; reason: " +
-      r.failure.reason;
-  } else {
-    attribution.style.display = "none";
-  }
-
-  // Warnings.
-  if (r.warnings && r.warnings.length) {
-    warningsBox.style.display = "block";
-    warningsList.innerHTML = "";
-    for (const w of r.warnings) {
-      const li = document.createElement("li");
-      li.textContent = w;
-      warningsList.appendChild(li);
-    }
-  } else {
-    warningsBox.style.display = "none";
-  }
-}

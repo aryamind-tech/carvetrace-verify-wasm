@@ -50,20 +50,25 @@ const webDir = path.resolve(__dirname, "..", "..", "web");
 const html = fs.readFileSync(path.join(webDir, "index.html"), "utf8");
 const main = fs.readFileSync(path.join(webDir, "main.js"), "utf8");
 
-// Required DOM IDs the main.js renderer writes into (D53.2).
+// Required DOM IDs the main.js renderer writes into. The pre-2026-05-21
+// .ctp evidence panel exposed verdict / header-body / custody-body /
+// checks-body / attribution / warnings — those were removed alongside the
+// panel ; the bundle-result panel + unsupported-format panel are the only
+// rendering surfaces now.
 const requiredIds = [
-  "evidence",
   "actions",
-  "verdict",
-  "verdict-label",
-  "verdict-detail",
-  "header-body",
-  "custody-body",
-  "checks-body",
-  "attribution",
-  "attribution-text",
-  "warnings",
-  "warnings-list",
+  "bundle-result",
+  "bundle-verdict-banner",
+  "bundle-verdict-icon",
+  "bundle-verdict-label",
+  "bundle-verdict-detail",
+  "bundle-checks-list",
+  "bundle-failures-block",
+  "bundle-failures-list",
+  "bundle-deferred-block",
+  "bundle-files-tbody",
+  "format-not-supported",
+  "format-not-supported-format",
   "print-pdf",
   "copy-url",
   "footer-build",
@@ -76,12 +81,15 @@ for (const id of requiredIds) {
   );
 }
 
-// Section headings for D53.2 content surface.
+// Section headings for the post-cleanup content surface. The .ctp evidence
+// summary headings ("Cryptographic Evidence Summary", "Chain of Custody",
+// "Cryptographic Verification", "Verification Trust Model") were removed
+// in the 2026-05-21 cleanup ; the surviving headings are bundle-side.
 const requiredHeadings = [
-  "Cryptographic Evidence Summary",
-  "Chain of Custody",
-  "Cryptographic Verification",
-  "Verification Trust Model",
+  "Bundle verification",
+  "Verification scope",
+  "Bundle contents",
+  "Format not supported by this verifier",
 ];
 for (const h of requiredHeadings) {
   check("index.html contains heading: " + h, html.includes(h));
@@ -89,10 +97,6 @@ for (const h of requiredHeadings) {
 
 // Visual discipline — must declare the design-system sans-serif stack
 // (Inter primary), must not introduce gradients / dashboard chrome.
-// (Replaces the legacy D53.3 serif assertion as of the Vercel-grade
-// redesign; the editorial pass adds an elevated-card surface so the
-// box-shadow-free assertion is scoped to the legacy #evidence selector
-// rather than the whole stylesheet.)
 check(
   "index.html declares Inter as primary body font",
   html.includes("Inter"),
@@ -101,9 +105,21 @@ check(
   "index.html does not use linear-gradient (visual discipline)",
   !html.includes("linear-gradient"),
 );
+
+// Anti-regression : the .ctp surface was deliberately removed 2026-05-21.
+// The browser verifier now accepts only v0.4 bundle ZIPs ; if .ctp text /
+// links / dispatch code creeps back in, this assertion fires.
 check(
-  "index.html does not use box-shadow on the evidence panel",
-  !/#evidence[^}]*box-shadow/.test(html),
+  "index.html no longer announces .ctp witness in the drop-formats list",
+  !/\.ctp[^"]*witness/.test(html) && !/Accepts:[^<]*\.ctp/.test(html),
+);
+check(
+  "index.html no longer links sample-payments*.ctp",
+  !/href="[^"]*sample-payments[^"]*\.ctp"/.test(html),
+);
+check(
+  "main.js no longer imports verify_ctp / chain_summary",
+  !/verify_ctp|chain_summary/.test(main),
 );
 
 // CARVETRACE.WASM.EDITORIAL — branded header band with split wordmark.
@@ -120,30 +136,24 @@ check(
   html.includes('Cryptographic evidence verifier'),
 );
 
-// Verifier-metadata footer (D53.4).
-check(
-  "index.html contains the verifier-footer block",
-  html.includes("verifier-footer"),
-);
-check(
-  "index.html declares the CTP spec version in footer",
-  html.includes("CTP_SPEC v1.1.2"),
-);
-
 // main.js: print handler wired to window.print.
 check(
   "main.js wires print-pdf to window.print()",
   /printBtn\.addEventListener\([^\)]*\).*window\.print\(/s.test(main),
 );
 
-// main.js: writes to the expected DOM IDs.
+// main.js: writes to the expected DOM IDs. Post-cleanup the surfaces are
+// the bundle-result panel + the unsupported-format panel.
 const usedIds = [
-  "verdict",
-  "header-body",
-  "custody-body",
-  "checks-body",
-  "attribution",
-  "warnings",
+  "bundle-verdict-banner",
+  "bundle-verdict-icon",
+  "bundle-verdict-label",
+  "bundle-verdict-detail",
+  "bundle-checks-list",
+  "bundle-failures-block",
+  "bundle-failures-list",
+  "bundle-deferred-block",
+  "bundle-files-tbody",
 ];
 for (const id of usedIds) {
   check(
@@ -182,23 +192,26 @@ for (const id of requiredCtaIds) {
   );
 }
 
-// 07.03 Phase 7 — both bundled samples (valid + tampered) must be present
-// so the page never sends a visitor to a 404.
+// 07.03 Phase 7 (revised 2026-05-21) — both bundle samples (valid + tampered)
+// must be present so the page never sends a visitor to a 404. The pre-cleanup
+// .ctp samples moved to tests/web/fixtures/ ; the canary still uses them when
+// the cross-impl corpus is unavailable, but they are no longer served by the
+// public site.
 check(
-  "web/sample-payments.ctp present",
-  fs.existsSync(path.join(webDir, "sample-payments.ctp")),
+  "web/sample-evidence-bundle.zip present",
+  fs.existsSync(path.join(webDir, "sample-evidence-bundle.zip")),
 );
 check(
-  "web/sample-payments-tampered.ctp present",
-  fs.existsSync(path.join(webDir, "sample-payments-tampered.ctp")),
+  "web/sample-evidence-bundle-tampered.zip present",
+  fs.existsSync(path.join(webDir, "sample-evidence-bundle-tampered.zip")),
 );
 check(
-  "index.html links the valid sample",
-  /href="\.\/sample-payments\.ctp"/.test(html),
+  "index.html links the valid bundle sample",
+  /href="\.\/sample-evidence-bundle\.zip"/.test(html),
 );
 check(
-  "index.html links the tampered sample",
-  /href="\.\/sample-payments-tampered\.ctp"/.test(html),
+  "index.html links the tampered bundle sample",
+  /href="\.\/sample-evidence-bundle-tampered\.zip"/.test(html),
 );
 
 if (failures > 0) {
