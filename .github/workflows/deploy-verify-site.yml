@@ -105,18 +105,44 @@ jobs:
         run: |
           wasm-pack build --release --target nodejs --out-dir tests/conformance/pkg-node -- --features wasm
 
+      # Install a current binaryen (wasm-opt). The Cargo.toml comment notes
+      # that wasm-pack's bundled wasm-opt lags upstream and rejects the
+      # bulk-memory ops modern rustc emits, so we run a fresh one explicitly.
+      # The npm binaryen package ships a recent pre-built wasm-opt binary
+      # (matches the local-dev README invocation).
+      - name: Install binaryen (wasm-opt)
+        run: |
+          npm install -g binaryen
+          wasm-opt --version
+
+      # Optimize the browser bundle before the size check. SERVICE_MODE B3
+      # (2026-05-21) pushed the unoptimized bundle past 500 KB ; wasm-opt -Oz
+      # consistently brings it down by ~12 % which restores comfortable
+      # headroom under the cap. --enable-bulk-memory is required because
+      # rustc emits memory.copy / memory.fill from str/slice operations.
+      - name: 'wasm-opt -Oz the browser bundle'
+        working-directory: carvetrace-verify-wasm
+        run: |
+          BEFORE=$(stat -c%s web/pkg/carvetrace_verify_wasm_bg.wasm)
+          wasm-opt -Oz --enable-bulk-memory \
+            -o web/pkg/carvetrace_verify_wasm_bg.wasm \
+            web/pkg/carvetrace_verify_wasm_bg.wasm
+          AFTER=$(stat -c%s web/pkg/carvetrace_verify_wasm_bg.wasm)
+          echo "wasm-opt: ${BEFORE} -> ${AFTER} bytes ($(( (BEFORE - AFTER) * 100 / BEFORE ))% smaller)"
+
       # Bundle-size gate — hard cap at 500 KB per the prompt 05.05 budget.
-      # The release profile in Cargo.toml (opt-level="z" + LTO + strip) plus
-      # a manual wasm-opt pass keep the bundle well under the budget; this
-      # gate catches accidental dependency creep before it ships.
+      # Measured AFTER the wasm-opt step above ; the release profile in
+      # Cargo.toml (opt-level="z" + LTO + strip) plus the wasm-opt pass keep
+      # the bundle well under the budget. This gate catches dependency creep
+      # that even -Oz cannot absorb.
       - name: 'Verify bundle size (hard cap: 500 KB)'
         working-directory: carvetrace-verify-wasm
         run: |
           BUNDLE_BYTES=$(stat -c%s web/pkg/carvetrace_verify_wasm_bg.wasm)
           MAX_BYTES=$((500 * 1024))
-          echo "WASM bundle: ${BUNDLE_BYTES} bytes (cap ${MAX_BYTES} bytes / 500 KB)"
+          echo "WASM bundle (post wasm-opt): ${BUNDLE_BYTES} bytes (cap ${MAX_BYTES} bytes / 500 KB)"
           if [ "$BUNDLE_BYTES" -gt "$MAX_BYTES" ]; then
-            echo "::error::WASM bundle ${BUNDLE_BYTES}B exceeds 500 KB cap (${MAX_BYTES}B). Review the most recent dependency changes; run \`wasm-opt -Oz\` if not already applied."
+            echo "::error::WASM bundle ${BUNDLE_BYTES}B exceeds 500 KB cap (${MAX_BYTES}B) even AFTER wasm-opt -Oz. Review recent dependency / code-size additions."
             exit 1
           fi
 
