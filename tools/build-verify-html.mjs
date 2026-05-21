@@ -9,22 +9,34 @@
  * external assets) by inlining :
  *   - the wasm-pack web-target glue (pkg-web/carvetrace_verify_wasm.js)
  *   - the WASM binary, base64-encoded into a JS const, instantiated via
- *     WebAssembly.instantiate(Uint8Array, imports) (avoids the default
- *     fetch-based loader that file:// blocks)
+ *     __wbg_init({module_or_path: Uint8Array}) (skips the default fetch
+ *     loader that file:// blocks)
+ *   - a styled brand surface that mirrors verify.carvetrace.com so an
+ *     auditor unpacking the bundle sees the SAME UI as the public site
+ *     (same teal header band + split wordmark, same card layout, same
+ *     verdict palette, same "Not yet verified" scope block)
  *
- * Output : write verify.html to the path passed as $1 (defaults to a
- * sibling of this script). The output is committed into carvetrace-cli's
- * src/main/resources/verification-kit/ so the BundleBuilder can embed it
+ * Output : write verify.html to the path passed via --out (defaults to
+ * stdout). The output is committed into carvetrace-cli's
+ * src/main/resources/verification-kit/ so the BundleBuilder embeds it
  * verbatim in every generated evidence bundle.
  *
- * Re-run this script whenever the WASM crate changes :
+ * Re-run this script whenever the WASM crate OR the brand styling
+ * changes :
  *   wasm-pack build --target web --release --out-dir pkg-web -- --features wasm
- *   node tools/build-verify-html.mjs > /tmp/verify.html
- *   cp /tmp/verify.html ../carvetrace-cli/src/main/resources/verification-kit/verify.html
+ *   node tools/build-verify-html.mjs --out ../carvetrace-cli/src/main/resources/verification-kit/verify.html
  *
- * The reason we pre-generate instead of inlining at bundle-build time : keeps
- * the cli's Maven build free of cargo/wasm-pack/Node dependencies. Operators
- * who clone carvetrace-cli alone can build bundles without touching Rust.
+ * The reason we pre-generate instead of inlining at bundle-build time :
+ * keeps the cli's Maven build free of cargo/wasm-pack/Node dependencies.
+ * Operators who clone carvetrace-cli alone can build bundles without
+ * touching Rust.
+ *
+ * Brand-parity note : the design tokens below were copied from
+ * web/style.css :root vars on 2026-05-20. Webfonts (Inter, JetBrains
+ * Mono) are NOT embedded here — bundled-mode falls back to the system
+ * sans/mono stack so we keep the file under 1 MB. The live site loads
+ * the woff2 files from web/fonts/. If you re-style the live site, mirror
+ * the changes here.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -46,97 +58,487 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Self-contained offline verifier for a CarveTrace evidence bundle. Runs entirely in your browser, no upload, no network. Open from the bundle's verification/ directory.">
 <meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="X-Content-Type-Options" content="nosniff">
+<meta http-equiv="Referrer-Policy" content="no-referrer">
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; max-width: 900px; margin: 32px auto; padding: 0 20px; color: #1f2937; line-height: 1.5; }
-  h1 { font-size: 22px; margin: 0 0 8px; }
-  .lede { color: #4b5563; font-size: 14px; margin-bottom: 24px; }
+  /* ---------------------------------------------------------------------
+   * Brand tokens — copied from carvetrace-verify-wasm/web/style.css :root
+   * on 2026-05-20. Kept in sync manually : if you change the live site
+   * palette, re-run tools/build-verify-html.mjs to refresh bundled UI.
+   * ------------------------------------------------------------------- */
+  :root {
+    --color-bg: #ffffff;
+    --color-page: #fafafa;
+    --color-fg: #0a0a0a;
+    --color-fg-secondary: #666666;
+    --color-fg-tertiary: #737373;
+    --color-border: #eaeaea;
+    --color-border-strong: #e5e5e5;
+    --color-border-soft: #f0f0f0;
+    --color-surface-hover: #fafafa;
+    --color-success: #0a7c3a;
+    --color-success-bg: #f0fdf4;
+    --color-error: #cf222e;
+    --color-error-bg: #fef2f2;
+    --color-warning: #9a6700;
+    --color-warning-bg: #fffbeb;
+    --color-brand: #0d4f4f;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  html {
+    background: var(--color-page);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body { background: var(--color-page); color: var(--color-fg); }
+  code, .mono { font-family: var(--font-mono); font-size: 13px; }
+  a {
+    color: var(--color-fg);
+    text-decoration: underline;
+    text-decoration-color: #d4d4d4;
+    text-underline-offset: 3px;
+  }
+  a:hover { text-decoration-color: var(--color-brand); }
+
+  /* ---------- Brand header band (mirrors live site) ---------- */
+  .brand-header {
+    background: var(--color-brand);
+    color: #ffffff;
+    padding: 24px 0;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  }
+  .brand-header__inner {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 48px;
+  }
+  .brand-wordmark {
+    font-size: 22px;
+    letter-spacing: -0.01em;
+    line-height: 1;
+    color: #ffffff;
+  }
+  .brand-wordmark__carve { font-weight: 400; }
+  .brand-wordmark__trace { font-weight: 700; }
+  .brand-tagline {
+    font-size: 13px;
+    opacity: 0.85;
+    color: #ffffff;
+  }
+
+  /* ---------- Centred content column ---------- */
+  main.content {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 48px 24px;
+  }
+  .intro {
+    color: var(--color-fg-secondary);
+    font-size: 15px;
+    margin: 0 0 var(--space-6);
+  }
+  .offline-badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-brand);
+    background: #e6f0f0;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-left: var(--space-2);
+    letter-spacing: 0.02em;
+  }
+
+  /* ---------- Card primitive ---------- */
+  .card {
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 32px;
+    margin-bottom: 24px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.03);
+  }
+
+  /* ---------- Drop zone ---------- */
   .drop {
-    border: 2px dashed #cbd5e1; border-radius: 8px; padding: 32px; text-align: center;
-    background: #f8fafc; cursor: pointer; transition: all 0.15s;
+    display: block;
+    border: 1.5px dashed #d4d4d4;
+    border-radius: 10px;
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    background: var(--color-bg);
+    transition: background 120ms ease, border-color 120ms ease;
+    margin-bottom: 24px;
   }
-  .drop:hover, .drop.dragover { background: #f0f9ff; border-color: #38bdf8; }
-  .drop strong { display: block; font-size: 16px; margin-bottom: 4px; }
-  .drop p { margin: 4px 0; color: #64748b; font-size: 12px; }
-  .drop input[type=file] { display: none; }
-  .pubkey {
-    margin-top: 16px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px;
+  .drop:hover { background: var(--color-surface-hover); border-color: var(--color-brand); }
+  .drop.dragover { border-color: var(--color-brand); background: var(--color-surface-hover); }
+  .drop strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--color-fg);
+    margin-bottom: var(--space-1);
   }
-  .pubkey summary { cursor: pointer; font-weight: 500; font-size: 13px; }
-  .pubkey textarea {
-    width: 100%; font-family: ui-monospace, monospace; font-size: 11px;
-    padding: 8px; border: 1px solid #d1d5db; border-radius: 4px; resize: vertical;
-    background: #fafafa; margin-top: 8px; box-sizing: border-box;
+  .drop p { margin: 0; color: var(--color-fg-secondary); font-size: 14px; }
+  .drop input { display: none; }
+
+  /* ---------- Optional public-key card ---------- */
+  .pubkey-card { padding: var(--space-4); }
+  .pubkey-card summary {
+    cursor: pointer;
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--color-fg);
   }
-  .privacy { font-size: 12px; color: #64748b; margin: 16px 0; }
-  .result { margin-top: 24px; padding: 16px; border-radius: 6px; display: none; }
-  .result.ok { background: #f0fdf4; border-left: 4px solid #16a34a; }
-  .result.fail { background: #fef2f2; border-left: 4px solid #dc2626; }
-  .result h2 { margin: 0 0 8px; font-size: 18px; }
-  .result.ok h2 { color: #15803d; }
-  .result.fail h2 { color: #b91c1c; }
-  .result ul { margin: 8px 0; padding-left: 20px; font-size: 13px; }
-  .result li.pass::before { content: "✓ "; color: #15803d; font-weight: bold; }
-  .result li.fail::before { content: "✗ "; color: #b91c1c; font-weight: bold; }
-  .scope {
-    margin-top: 16px; padding: 12px; background: #fffbeb;
-    border-left: 3px solid #d97706; border-radius: 4px; font-size: 12px; color: #78350f;
+  .pubkey-card .pubkey-body { margin-top: var(--space-3); }
+  .pubkey-card .pubkey-hint { font-size: 12px; color: #525252; margin-bottom: var(--space-2); }
+  .pubkey-card textarea {
+    width: 100%;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: var(--space-2);
+    border: 1px solid #d4d4d4;
+    border-radius: 4px;
+    resize: vertical;
+    background: var(--color-page);
+    box-sizing: border-box;
   }
-  .scope h3 { margin: 0 0 6px; font-size: 13px; color: #92400e; }
-  .scope ul { margin: 4px 0; padding-left: 18px; }
-  .file-table { width: 100%; margin-top: 12px; font-size: 12px; border-collapse: collapse; }
-  .file-table th, .file-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #e5e7eb; }
-  .file-table th { color: #6b7280; text-transform: uppercase; font-size: 10px; }
-  .file-table .mono { font-family: ui-monospace, monospace; }
-  .source-note { margin-top: 32px; color: #64748b; font-size: 11px; text-align: center; }
-  code { background: #f1f5f9; padding: 1px 4px; border-radius: 3px; font-size: 0.9em; }
+  .privacy {
+    margin-top: var(--space-3);
+    font-size: 13px;
+    color: var(--color-fg-secondary);
+    text-align: center;
+  }
+
+  /* ---------- Verdict banner (mirrors live .verdict) ---------- */
+  .bundle-verdict { padding: 32px 40px; }
+  .bundle-verdict h2 {
+    font-size: 14px;
+    margin: 0 0 var(--space-3);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #525252;
+    font-weight: 600;
+  }
+  .verdict {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: 24px 32px;
+    border: 2px solid var(--color-border-strong);
+    border-radius: 12px;
+    background: var(--color-bg);
+    min-height: 96px;
+    justify-content: center;
+  }
+  .verdict-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .verdict-icon {
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    font-size: 22px;
+    line-height: 1;
+    font-weight: 700;
+  }
+  .verdict-label {
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+  .verdict-detail {
+    color: #333333;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .verdict.verified {
+    border-color: var(--color-success);
+    background: var(--color-success-bg);
+  }
+  .verdict.verified .verdict-label,
+  .verdict.verified .verdict-icon { color: var(--color-success); }
+  .verdict.failed {
+    border-color: var(--color-error);
+    background: var(--color-error-bg);
+  }
+  .verdict.failed .verdict-label,
+  .verdict.failed .verdict-icon { color: var(--color-error); }
+
+  /* ---------- Scope card + checks list ---------- */
+  .bundle-scope { padding: var(--space-6) var(--space-8); }
+  .bundle-scope h2 {
+    font-size: 14px;
+    margin: 0 0 var(--space-3);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #525252;
+    font-weight: 600;
+  }
+  .checks-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .checks-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--color-border-soft);
+    font-size: 14px;
+  }
+  .checks-list li:last-child { border-bottom: 0; }
+  .check-name { color: var(--color-fg); }
+  .check-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .check-badge.pass { color: var(--color-success); }
+  .check-badge.fail { color: var(--color-error); }
+  .check-badge.skip { color: var(--color-fg-secondary); }
+  .check-badge::before {
+    display: inline-block;
+    width: 16px;
+    text-align: center;
+    font-weight: 700;
+  }
+  .check-badge.pass::before { content: "✓"; }
+  .check-badge.fail::before { content: "✗"; }
+  .check-badge.skip::before { content: "○"; }
+
+  /* ---------- Failures + deferred-scope blocks ---------- */
+  .bundle-failures {
+    margin-top: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-error-bg);
+    border-left: 3px solid var(--color-error);
+    border-radius: 6px;
+  }
+  .bundle-failures h3 { font-size: 13px; margin: 0 0 var(--space-2); color: var(--color-error); }
+  .bundle-failures ul { margin: 0; padding-left: var(--space-4); font-size: 13px; color: #7a1717; }
+
+  .bundle-deferred {
+    margin-top: var(--space-4);
+    padding: var(--space-4);
+    background: #fff7ed;
+    border-radius: 6px;
+    border-left: 3px solid #c2410c;
+  }
+  .bundle-deferred h3 {
+    font-size: 13px;
+    margin: 0 0 var(--space-2);
+    color: #9a3412;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .bundle-deferred .deferred-hint {
+    font-size: 12px;
+    color: #7c2d12;
+    margin: 0 0 var(--space-2);
+  }
+  .bundle-deferred ul { margin: 0; padding-left: var(--space-4); font-size: 12px; color: #7c2d12; }
+  .bundle-deferred li { margin-bottom: var(--space-1); }
+  .bundle-deferred code {
+    background: #fed7aa;
+    padding: 1px 4px;
+    border-radius: 2px;
+    font-size: 11px;
+    color: #7c2d12;
+  }
+
+  /* ---------- Bundle file table ---------- */
+  .bundle-files { padding: var(--space-6) var(--space-8); }
+  .bundle-files h2 {
+    font-size: 14px;
+    margin: 0 0 var(--space-3);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #525252;
+    font-weight: 600;
+  }
+  .bundle-file-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .bundle-file-table th,
+  .bundle-file-table td {
+    text-align: left;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-border-soft);
+  }
+  .bundle-file-table tr:last-child td { border-bottom: 0; }
+  .bundle-file-table th {
+    font-weight: 600;
+    color: var(--color-fg-secondary);
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.5px;
+  }
+  .bundle-file-table .mono { font-family: var(--font-mono); font-size: 12px; }
+  .bundle-file-table .tabular { font-variant-numeric: tabular-nums; color: #525252; }
+  .bundle-status.ok { color: var(--color-success); font-weight: 600; }
+  .bundle-status.neutral { color: var(--color-fg-secondary); }
+
+  /* ---------- Site footer (mirrors live) ---------- */
+  footer.site-footer {
+    max-width: 760px;
+    margin: 64px auto var(--space-8);
+    padding: 0 24px;
+    text-align: center;
+    font-size: 13px;
+    color: #737373;
+    line-height: 1.6;
+  }
+  footer.site-footer p { margin: var(--space-2) 0; }
+  footer.site-footer a { color: #737373; text-decoration-color: #d4d4d4; }
+  footer.site-footer a:hover { text-decoration-color: var(--color-brand); color: var(--color-brand); }
+
+  /* ---------- Mobile ---------- */
+  @media (max-width: 560px) {
+    .brand-header__inner { flex-direction: column; align-items: flex-start; gap: 6px; }
+    .brand-tagline { font-size: 12px; }
+    main.content { padding: 32px 16px; }
+    .card { padding: var(--space-5); }
+    .drop { padding: 32px 20px; }
+    .bundle-verdict, .bundle-scope, .bundle-files { padding: var(--space-5); }
+    .verdict { padding: 20px 24px; }
+    .verdict-label { font-size: 20px; }
+    .bundle-file-table { font-size: 12px; }
+    .bundle-file-table th, .bundle-file-table td { padding: var(--space-1) var(--space-2); }
+  }
 </style>
 </head>
 <body>
-  <h1>CarveTrace Evidence Bundle Verifier</h1>
-  <p class="lede">Drag a CarveTrace evidence bundle (<code>.zip</code>) below to verify its cryptographic integrity. <strong>Everything runs locally</strong> — this page does not make any network requests after loading. Open your browser's network tab to confirm.</p>
-
-  <label class="drop" id="drop">
-    <strong>Drop bundle ZIP here</strong>
-    <p>or click to choose</p>
-    <input type="file" id="picker" accept=".zip,application/zip">
-  </label>
-
-  <details class="pubkey" id="pubkey-card">
-    <summary>Producer public key (optional — extracted from bundle when omitted)</summary>
-    <textarea id="pubkey-input" rows="5" spellcheck="false"
-              placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"></textarea>
-  </details>
-
-  <p class="privacy">🔒 No upload. No tracking. No network requests after page load. This page contains an embedded WebAssembly module and verifies entirely in your browser.</p>
-
-  <div class="result" id="result">
-    <h2 id="result-title"></h2>
-    <ul id="result-checks"></ul>
-    <table class="file-table" id="file-table" style="display:none">
-      <thead><tr><th>File</th><th>Size</th><th>Status</th></tr></thead>
-      <tbody id="file-tbody"></tbody>
-    </table>
-    <div class="scope" id="scope-block" style="display:none">
-      <h3>Not yet verified by this tool (v0.5 work)</h3>
-      <p>The bundle still contains the underlying data — these checks are deferred to a future verifier release :</p>
-      <ul>
-        <li>per-event chain signatures in <code>raw/events.proto</code> (every <code>CarveEvent</code> carries its own ECDSA signature ; the v0.4 verifier doesn't iterate them)</li>
-        <li>per-TSA-anchor RFC 3161 token validation against the QTSP certificate chain</li>
-        <li>Bitcoin OTS anchor cross-check against a public Bitcoin block explorer</li>
-      </ul>
+  <header class="brand-header">
+    <div class="brand-header__inner">
+      <div class="brand-wordmark">
+        <span class="brand-wordmark__carve">Carve</span><span class="brand-wordmark__trace">Trace</span>
+      </div>
+      <div class="brand-tagline">Cryptographic evidence verifier <span class="offline-badge">OFFLINE</span></div>
     </div>
-  </div>
+  </header>
 
-  <p class="source-note">
-    Verifier source : <a href="https://github.com/aryamind-tech/carvetrace-verify-wasm">github.com/aryamind-tech/carvetrace-verify-wasm</a>
-    · Apache 2.0
-  </p>
+  <main class="content">
+    <p class="intro">
+      Self-contained verifier for a CarveTrace evidence bundle. Drop the
+      <code>.zip</code> below to verify its cryptographic integrity.
+      <strong>Everything runs locally</strong> &mdash; this page makes no
+      network requests after loading. Open your browser's network tab to
+      confirm.
+    </p>
+
+    <label class="drop" id="drop">
+      <strong>Drop bundle ZIP here</strong>
+      <p>or click to choose a <code>.zip</code> file</p>
+      <input type="file" id="picker" accept=".zip,application/zip">
+    </label>
+
+    <details class="pubkey-card card" id="pubkey-card">
+      <summary>Producer public key (optional &mdash; auto-extracted from bundle)</summary>
+      <div class="pubkey-body">
+        <p class="pubkey-hint">
+          Bundle ZIPs ship their own <code>verification/public-key.pem</code> ;
+          the verifier extracts it automatically when this field is empty.
+          Paste a <code>-----BEGIN PUBLIC KEY-----</code> PEM block here only
+          if you want to verify against an externally-distributed key.
+        </p>
+        <textarea id="pubkey-input"
+                  placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"
+                  spellcheck="false"
+                  rows="6"></textarea>
+      </div>
+    </details>
+
+    <p class="privacy">🔒 No upload. No tracking. No network requests after page load. This page contains an embedded WebAssembly module and verifies entirely in your browser.</p>
+
+    <!-- Bundle verification result. Hidden until the operator drops a file. -->
+    <section id="bundle-result" hidden aria-live="polite">
+      <section class="bundle-verdict card">
+        <h2>Verdict</h2>
+        <div class="verdict" id="verdict-banner">
+          <div class="verdict-header">
+            <span class="verdict-icon" id="verdict-icon" aria-hidden="true"></span>
+            <span class="verdict-label" id="verdict-label"></span>
+          </div>
+          <span class="verdict-detail" id="verdict-detail"></span>
+        </div>
+      </section>
+
+      <section class="bundle-scope card">
+        <h2>Verification scope</h2>
+        <ul class="checks-list" id="checks-list"></ul>
+        <div class="bundle-failures" id="failures-block" hidden>
+          <h3>Failures</h3>
+          <ul id="failures-list"></ul>
+        </div>
+        <!-- Verdict honesty parity : same wording as the live site
+             + the Java BundleVerificationResult.renderSummary(). -->
+        <div class="bundle-deferred" id="deferred-block" hidden>
+          <h3>Not yet verified by this tool (v0.5 work)</h3>
+          <p class="deferred-hint">The bundle still contains the underlying data &mdash; these checks are deferred to a future verifier release :</p>
+          <ul>
+            <li>per-event chain signatures in <code>raw/events.proto</code> (every <code>CarveEvent</code> carries its own ECDSA signature ; the v0.4 verifier doesn't iterate them)</li>
+            <li>per-TSA-anchor RFC 3161 token validation against the QTSP certificate chain</li>
+            <li>Bitcoin OTS anchor cross-check against a public Bitcoin block explorer</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="bundle-files card">
+        <h2>Bundle contents</h2>
+        <table class="bundle-file-table">
+          <thead><tr><th>Path</th><th>Size</th><th>Status</th></tr></thead>
+          <tbody id="files-tbody"></tbody>
+        </table>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      CarveTrace Verifier &mdash; this page is a self-contained copy embedded in your evidence bundle.
+    </p>
+    <p>
+      Same source as <a href="https://verify.carvetrace.com">verify.carvetrace.com</a> &middot;
+      <a href="https://github.com/aryamind-tech/carvetrace-verify-wasm">github.com/aryamind-tech/carvetrace-verify-wasm</a> &middot;
+      Apache 2.0
+    </p>
+  </footer>
 
 <script type="module">
-// ----- embedded wasm-bindgen web glue -----
+// ----- WASM bytes (base64-inlined so file:// works) -----
 const __WASM_BASE64 = "${wasmBase64}";
-
-// Decode WASM bytes once.
 const __wasmBytes = Uint8Array.from(atob(__WASM_BASE64), c => c.charCodeAt(0));
 
 // ----- inlined wasm-bindgen web glue (produced by wasm-pack --target web) -----
@@ -210,7 +612,7 @@ async function verifyBundle(zipBytes, publicKeyPem) {
   if (!sBytes) return { ok: false, checks, failures: ["bundle.sig missing"], entries: [...entries.keys()], manifest: null };
 
   const sigResult = verify_ecdsa_p256_der(mBytes, sBytes, publicKeyPem);
-  if (sigResult === "OK") checks.push("manifest.signature : OK");
+  if (sigResult === "OK") checks.push({name: "manifest.signature", status: "pass", detail: "OK"});
   else return { ok: false, checks, failures: ["manifest.signature INVALID — " + sigResult], entries: [...entries.keys()], manifest: null };
 
   manifest = JSON.parse(new TextDecoder().decode(mBytes));
@@ -224,15 +626,19 @@ async function verifyBundle(zipBytes, publicKeyPem) {
     if (actual.toLowerCase() !== declared.toLowerCase()) { failures.push("sha256 mismatch on " + fe.path); continue; }
     matched++;
   }
-  checks.push(\`files : \${matched}/\${manifest.files.length} match manifest\`);
+  checks.push({
+    name: "envelope files (SHA-256)",
+    status: matched === manifest.files.length ? "pass" : "fail",
+    detail: matched + "/" + manifest.files.length + " match manifest",
+  });
 
   const reportProto = entries.get("report.proto");
   if (reportProto) {
     const rv = verify_v03_report(reportProto, publicKeyPem);
-    if (rv && rv.result === "VERIFIED") checks.push(\`embedded report attestation : OK (\${rv.type})\`);
-    else failures.push("embedded report attestation INVALID — " + (rv?.reason || rv?.detail || "unknown"));
+    if (rv && rv.result === "VERIFIED") checks.push({name: "embedded report attestation", status: "pass", detail: rv.type});
+    else { checks.push({name: "embedded report attestation", status: "fail", detail: rv?.reason || rv?.detail || "unknown"}); failures.push("embedded report attestation INVALID — " + (rv?.reason || rv?.detail || "unknown")); }
   } else {
-    checks.push("embedded report attestation : SKIPPED (report.proto absent)");
+    checks.push({name: "embedded report attestation", status: "skip", detail: "report.proto absent"});
   }
 
   return {
@@ -246,12 +652,16 @@ async function verifyBundle(zipBytes, publicKeyPem) {
 const drop = document.getElementById("drop");
 const picker = document.getElementById("picker");
 const pubkeyInput = document.getElementById("pubkey-input");
-const result = document.getElementById("result");
-const resultTitle = document.getElementById("result-title");
-const resultChecks = document.getElementById("result-checks");
-const fileTable = document.getElementById("file-table");
-const fileTbody = document.getElementById("file-tbody");
-const scopeBlock = document.getElementById("scope-block");
+const resultPanel = document.getElementById("bundle-result");
+const verdictBanner = document.getElementById("verdict-banner");
+const verdictIcon = document.getElementById("verdict-icon");
+const verdictLabel = document.getElementById("verdict-label");
+const verdictDetail = document.getElementById("verdict-detail");
+const checksList = document.getElementById("checks-list");
+const failuresBlock = document.getElementById("failures-block");
+const failuresList = document.getElementById("failures-list");
+const deferredBlock = document.getElementById("deferred-block");
+const filesTbody = document.getElementById("files-tbody");
 
 ["dragenter","dragover","drop"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); ev.stopPropagation(); }));
 drop.addEventListener("dragover", () => drop.classList.add("dragover"));
@@ -274,24 +684,51 @@ async function handleFile(file) {
 }
 
 function renderResult(v) {
-  result.style.display = "block";
-  result.className = "result " + (v.ok ? "ok" : "fail");
-  resultTitle.textContent = v.ok ? "VERIFIED" : "FAILED";
-  resultChecks.innerHTML = "";
-  for (const c of v.checks) { const li = document.createElement("li"); li.className = "pass"; li.textContent = c; resultChecks.appendChild(li); }
-  for (const f of v.failures) { const li = document.createElement("li"); li.className = "fail"; li.textContent = f; resultChecks.appendChild(li); }
-  scopeBlock.style.display = v.ok ? "block" : "none";
+  resultPanel.hidden = false;
+  verdictBanner.className = "verdict " + (v.ok ? "verified" : "failed");
+  verdictIcon.textContent = v.ok ? "✓" : "✗";
+  verdictLabel.textContent = v.ok ? "VERIFIED" : "FAILED";
+  verdictDetail.textContent = v.ok
+    ? "The bundle envelope and embedded report attestation match the producer's signature."
+    : (v.failures.length > 0 ? v.failures[0] : "One or more checks failed. See details below.");
+
+  checksList.innerHTML = "";
+  for (const c of v.checks) {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "check-name";
+    name.textContent = c.name;
+    const badge = document.createElement("span");
+    badge.className = "check-badge " + c.status;
+    badge.textContent = c.status === "pass" ? "OK" : (c.status === "fail" ? "FAILED" : c.detail);
+    li.appendChild(name);
+    li.appendChild(badge);
+    checksList.appendChild(li);
+  }
+
+  failuresBlock.hidden = v.failures.length === 0;
+  failuresList.innerHTML = "";
+  for (const f of v.failures) {
+    const li = document.createElement("li");
+    li.textContent = f;
+    failuresList.appendChild(li);
+  }
+
+  deferredBlock.hidden = !v.ok;
+
+  filesTbody.innerHTML = "";
   if (v.manifest && Array.isArray(v.entries) && v.entries.length > 0) {
-    fileTable.style.display = "table";
     const decl = new Map(v.manifest.files.map(f => [f.path, true]));
-    fileTbody.innerHTML = "";
     for (const e of v.entries) {
       const tr = document.createElement("tr");
-      tr.innerHTML = \`<td class="mono">\${e.path}</td><td>\${formatBytes(e.size)}</td><td>\${decl.has(e.path) ? "hash matches manifest" : (e.path === "manifest.json" ? "signed" : (e.path === "bundle.sig" ? "signature" : "not declared"))}</td>\`;
-      fileTbody.appendChild(tr);
+      const statusText = decl.has(e.path) ? "hash matches manifest"
+        : (e.path === "manifest.json" ? "signed envelope"
+        : (e.path === "bundle.sig" ? "envelope signature"
+        : "not declared"));
+      const statusClass = decl.has(e.path) || e.path === "manifest.json" || e.path === "bundle.sig" ? "ok" : "neutral";
+      tr.innerHTML = '<td class="mono">' + e.path + '</td><td class="tabular">' + formatBytes(e.size) + '</td><td class="bundle-status ' + statusClass + '">' + statusText + '</td>';
+      filesTbody.appendChild(tr);
     }
-  } else {
-    fileTable.style.display = "none";
   }
 }
 </script>
