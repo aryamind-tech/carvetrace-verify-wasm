@@ -32,9 +32,9 @@ if (process.argv.length < 3) {
 }
 const fixturePath = process.argv[2];
 const bytes = fs.readFileSync(fixturePath);
-let verdictJson;
+let raw;
 try {
-    verdictJson = verify_ctp(new Uint8Array(bytes));
+    raw = verify_ctp(new Uint8Array(bytes));
 } catch (e) {
     process.stdout.write(JSON.stringify({
         result: "FAILED",
@@ -42,15 +42,24 @@ try {
     }));
     process.exit(0);
 }
-// verify_ctp returns a JSON string (per the existing conformance harness contract).
+// verify_ctp returns a parsed JavaScript object (matches the batch conformance.js
+// contract — accesses raw.result / raw.failure directly). The previous wrapper
+// assumed a JSON-string return and called JSON.parse on it, which quietly broke
+// when the WASM API changed object→string and produced "[object Object]" parse
+// errors on every fixture. The typeof guard below also re-parses transparently
+// if the API ever flips back to string return.
 let parsed;
-try {
-    parsed = JSON.parse(verdictJson);
-} catch (e) {
-    process.stdout.write(JSON.stringify({
-        result: "FAILED",
-        failure: { check: "wasm_parse_error", attribution: "", reason: e.message }
-    }));
-    process.exit(0);
+if (typeof raw === "string") {
+    try {
+        parsed = JSON.parse(raw);
+    } catch (e) {
+        process.stdout.write(JSON.stringify({
+            result: "FAILED",
+            failure: { check: "wasm_parse_error", attribution: "", reason: e.message }
+        }));
+        process.exit(0);
+    }
+} else {
+    parsed = raw;
 }
 process.stdout.write(JSON.stringify(parsed));
