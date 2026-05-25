@@ -17,7 +17,6 @@ pub mod iso_utc;
 pub mod rfc4514_dn;
 pub mod cosigner_registry;
 pub mod trust_stores;
-pub mod checks;
 pub mod verifier;
 
 pub use verdict::{
