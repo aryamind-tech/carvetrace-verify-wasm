@@ -68,3 +68,37 @@ fn vector_b_payload_tampered_fails_at_header_h() {
     let err = parse(&bytes).expect_err("payload-hash check must fail");
     assert_eq!(err.attribution(), "header.h");
 }
+
+/// TD-WASM-VERDICT-LABEL pin (2026-05-26).
+///
+/// Producer-identity rejections used to return `VerificationResult::Error`
+/// while Java + Python returned FAILED — three-way cross-impl agreed on the
+/// failure axis + attribution but disagreed on the top-level verdict label.
+/// ERROR reads as "verifier crashed", FAILED reads as "proof rejected" — the
+/// wrong message for the demo's byte-flip moment.
+///
+/// This test reproduces a T09-style fixture in-memory (replace the producer's
+/// declared `key_fingerprint` with a known-wrong hex string) and pins the
+/// verdict to FAILED so the contract cannot silently drift back.
+#[test]
+fn fingerprint_mismatch_reports_failed_not_error() {
+    let bytes = fixture("vector_a.ctp");
+    let mut parsed = parse(&bytes).expect("vector_a.ctp must parse");
+    let producer = parsed
+        .proof
+        .producer
+        .as_mut()
+        .expect("vector_a has a producer identity");
+    producer.key_fingerprint = "0".repeat(64);
+
+    let report = verify(&parsed);
+
+    assert_eq!(
+        report.result,
+        VerificationResult::Failed,
+        "fingerprint mismatch must report FAILED (not ERROR) — see TD-WASM-VERDICT-LABEL"
+    );
+    let failure = report.failure.expect("must report failure");
+    assert_eq!(failure.check, "producer_identity");
+    assert_eq!(failure.attribution, "ProducerIdentity.key_fingerprint");
+}

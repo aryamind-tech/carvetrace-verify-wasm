@@ -24,9 +24,11 @@ const SHA256_LEN: usize = 32;
 /// failure, and the subject echo for transcript rendering.
 ///
 /// The function never panics on cryptographic failure — failures populate the
-/// report's `failure` field. Internal parse / decode errors that should not
-/// happen on a [`crate::frame::parse`] result fall through as
-/// `VerificationResult::Error`.
+/// report's `failure` field. Producer-identity-level rejections (missing /
+/// malformed pubkey, fingerprint mismatch, unsupported version) are reported
+/// as `VerificationResult::Failed`, matching Java + Python verifiers — so the
+/// demo's byte-flip moment communicates "proof rejected", not "verifier
+/// crashed" (TD-WASM-VERDICT-LABEL).
 pub fn verify(file: &CtpFile) -> VerificationReport {
     let proof = &file.proof;
     let mut rb = VerificationReport::builder();
@@ -35,68 +37,75 @@ pub fn verify(file: &CtpFile) -> VerificationReport {
     // §7 step 7 — version major must be 1.
     let version_major = (proof.version >> 16) & 0xFF;
     if version_major != 1 {
-        return rb.build_as_error(
+        rb.fail(
             "version",
             format!("unsupported major version: {version_major} (verifier supports 1)"),
             "CtpWitnessProof.version",
         );
+        return rb.build();
     }
 
     // §7 step 8 — recompute fingerprint of the embedded key.
     let producer = match &proof.producer {
         Some(p) => p,
         None => {
-            return rb.build_as_error(
+            rb.fail(
                 "producer_identity",
                 "ProducerIdentity is empty",
                 "ProducerIdentity",
             );
+            return rb.build();
         }
     };
     if producer.public_key_pem.is_empty() {
-        return rb.build_as_error(
+        rb.fail(
             "producer_identity",
             "ProducerIdentity.public_key_pem is empty",
             "ProducerIdentity.public_key_pem",
         );
+        return rb.build();
     }
     let pem_str = match std::str::from_utf8(&producer.public_key_pem) {
         Ok(s) => s,
         Err(_) => {
-            return rb.build_as_error(
+            rb.fail(
                 "producer_identity",
                 "public_key_pem is not valid UTF-8",
                 "ProducerIdentity.public_key_pem",
             );
+            return rb.build();
         }
     };
     let spki_der = match pem_to_der(pem_str) {
         Ok(d) => d,
         Err(reason) => {
-            return rb.build_as_error(
+            rb.fail(
                 "producer_identity",
                 format!("could not decode public_key_pem: {reason}"),
                 "ProducerIdentity.public_key_pem",
             );
+            return rb.build();
         }
     };
     let computed_fp_hex = hex::encode(sha256(&spki_der));
     if !ascii_eq_ignore_case(&computed_fp_hex, &producer.key_fingerprint) {
-        return rb.build_as_error(
+        rb.fail(
             "producer_identity",
             "key_fingerprint does not match SHA-256 of embedded SPKI DER",
             "ProducerIdentity.key_fingerprint",
         );
+        return rb.build();
     }
 
     let verifying_key = match VerifyingKey::from_public_key_der(&spki_der) {
         Ok(k) => k,
         Err(e) => {
-            return rb.build_as_error(
+            rb.fail(
                 "producer_identity",
                 format!("public key is not a P-256 SubjectPublicKeyInfo: {e}"),
                 "ProducerIdentity.public_key_pem",
             );
+            return rb.build();
         }
     };
 

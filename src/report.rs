@@ -180,7 +180,6 @@ pub(crate) struct Builder {
     events_verified: i64,
     subject: SubjectSummary,
     warnings: Vec<String>,
-    error_outcome: bool,
 }
 
 impl Builder {
@@ -222,10 +221,17 @@ impl Builder {
 
     /// Build a final report with the inferred outcome (`Failed` if any FAIL
     /// check ran, otherwise `Verified`).
+    ///
+    /// `VerificationResult::Error` is intentionally never produced internally
+    /// — proof-invalid rejections (including producer-identity-level ones like
+    /// fingerprint mismatch) collapse to `Failed` to match Java + Python and
+    /// to keep the demo's byte-flip moment reading as "proof rejected", not
+    /// "verifier crashed" (TD-WASM-VERDICT-LABEL). The `Error` variant stays
+    /// on the public enum for callers that want to signal genuine verifier
+    /// malfunction (wasm runtime panic, totally unparseable input), but the
+    /// canonical `verify()` path no longer reaches it.
     pub fn build(&self) -> VerificationReport {
-        let result = if self.error_outcome {
-            VerificationResult::Error
-        } else if self.failure.is_some() {
+        let result = if self.failure.is_some() {
             VerificationResult::Failed
         } else {
             VerificationResult::Verified
@@ -238,16 +244,5 @@ impl Builder {
             subject: self.subject.clone(),
             warnings: self.warnings.clone(),
         }
-    }
-
-    pub fn build_as_error(
-        &mut self,
-        check: &str,
-        reason: impl Into<String>,
-        attribution: impl Into<String>,
-    ) -> VerificationReport {
-        self.error_outcome = true;
-        self.fail(check, reason, attribution);
-        self.build()
     }
 }
