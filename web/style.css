@@ -57,22 +57,26 @@
  * Variables
  * ------------------------------------------------------------------------ */
 :root {
-  /* Palette */
+  /* Palette — aligned with carvetrace-ui-web + carvetrace.com
+     (PREMIUM_POLISH tokens). Zinc surfaces + emerald brand. */
   --color-bg: #ffffff;
-  --color-fg: #0a0a0a;
-  --color-fg-secondary: #666666;
-  --color-fg-tertiary: #737373;
-  --color-border: #eaeaea;
-  --color-border-strong: #e5e5e5;
-  --color-border-soft: #f0f0f0;
-  --color-surface-hover: #fafafa;
-  --color-success: #0a7c3a;
+  --color-fg: #18181b;            /* zinc-900 */
+  --color-fg-secondary: #52525b;  /* zinc-600 */
+  --color-fg-tertiary: #a1a1aa;   /* zinc-400 */
+  --color-border: #d4d4d8;        /* zinc-300 (default edge) */
+  --color-border-strong: #71717a; /* zinc-500 */
+  --color-border-soft: #e4e4e7;   /* zinc-200 (subtle edge) */
+  --color-surface-hover: #f4f4f5; /* zinc-100 (surface-sunken) */
+  --brand-600: #16a34a;           /* emerald — primary brand */
+  --brand-700: #15803d;
+  --brand-900: #14532d;
+  --color-success: #16a34a;       /* now matches --brand-600 */
   --color-success-bg: #f0fdf4;
   --color-error: #cf222e;
   --color-error-bg: #fef2f2;
   --color-warning: #9a6700;
   --color-warning-bg: #fffbeb;
-  --color-link-underline: #999999;
+  --color-link-underline: #a1a1aa;
 
   /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -167,26 +171,27 @@ code, .mono, .hash {
 .hash { word-break: break-all; }
 
 a {
-  color: #0a0a0a;
+  color: var(--color-fg);
   text-decoration: underline;
   text-decoration-color: #d4d4d4;
   text-underline-offset: 3px;
 }
-a:hover { text-decoration-color: #0d4f4f; }
+a:hover { text-decoration-color: var(--brand-700); }
 
 /* --------------------------------------------------------------------------
  * Layout — branded header band + centred content column
  *
- * The header band is the full-width brand surface: dark teal fill, white
- * wordmark + tagline, ~96px tall on desktop / 72px on mobile (achieved via
- * 24px vertical padding around a 22px wordmark, 36px / 24px lines stacked).
+ * The header band is the full-width brand surface : white fill, dark
+ * wordmark + tagline, matching carvetrace.com + carvetrace-ui-web (light
+ * SaaS chrome). ~96px tall on desktop / 72px on mobile (achieved via 24px
+ * vertical padding around a 22px wordmark, 36px / 24px lines stacked).
  * The content area is a max-width: 760px column centred under the band.
  * ------------------------------------------------------------------------ */
 .brand-header {
-  background: #0d4f4f;
-  color: #ffffff;
+  background: #ffffff;
+  color: var(--color-fg);
   padding: 24px 0;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  border-bottom: 1px solid var(--color-border-soft);
 }
 .brand-header__inner {
   max-width: 760px;
@@ -201,15 +206,14 @@ a:hover { text-decoration-color: #0d4f4f; }
   font-size: 22px;
   letter-spacing: -0.01em;
   line-height: 1;
-  color: #ffffff;
+  color: var(--color-fg);
 }
 .brand-wordmark__carve { font-weight: 400; }
-.brand-wordmark__trace { font-weight: 700; }
+.brand-wordmark__trace { font-weight: 600; }
 .brand-tagline {
   font-size: 13px;
-  opacity: 0.85;
   font-weight: 400;
-  color: #ffffff;
+  color: var(--color-fg-secondary);
 }
 @media (max-width: 560px) {
   .brand-header__inner {
@@ -249,10 +253,10 @@ main.content {
   background: #ffffff;
   transition: background 120ms ease, border-color 120ms ease;
 }
-.drop:hover { background: var(--color-surface-hover); border-color: #0d4f4f; }
+.drop:hover { background: var(--color-surface-hover); border-color: var(--brand-600); }
 .drop.dragover {
   border-style: dashed;
-  border-color: #0d4f4f;
+  border-color: var(--brand-600);
   background: var(--color-surface-hover);
 }
 .drop strong {
@@ -311,8 +315,8 @@ main.content {
 }
 .actions button:hover {
   background: #ffffff;
-  border-color: #0d4f4f;
-  color: #0d4f4f;
+  border-color: var(--brand-700);
+  color: var(--brand-700);
 }
 .actions button:disabled {
   color: var(--color-fg-tertiary);
@@ -529,15 +533,15 @@ footer.site-footer {
   padding: 0 24px;
   text-align: center;
   font-size: 13px;
-  color: #737373;
+  color: var(--color-fg-tertiary);
   line-height: 1.6;
 }
 footer.site-footer p { margin: var(--space-2) 0; }
 footer.site-footer a {
-  color: #737373;
+  color: var(--color-fg-tertiary);
   text-decoration-color: #d4d4d4;
 }
-footer.site-footer a:hover { text-decoration-color: #0d4f4f; color: #0d4f4f; }
+footer.site-footer a:hover { text-decoration-color: var(--brand-700); color: var(--brand-700); }
 
 /* --------------------------------------------------------------------------
  * Print — strip drop zone / actions / CTA / site footer, leave evidence only.
@@ -565,7 +569,7 @@ footer.site-footer a:hover { text-decoration-color: #0d4f4f; color: #0d4f4f; }
 .drop-formats {
   margin-top: var(--space-2);
   font-size: 12px;
-  color: #737373;
+  color: var(--color-fg-tertiary);
 }
 .drop-formats code {
   font-size: 11px;
@@ -604,7 +608,7 @@ footer.site-footer a:hover { text-decoration-color: #0d4f4f; color: #0d4f4f; }
 }
 .bundle-verdict { padding: var(--space-5); }
 .bundle-verdict h1 { font-size: 18px; margin: 0 0 var(--space-3); }
-.bundle-verdict .verdict[data-state="ok"] { color: #0a7c3a; }
+.bundle-verdict .verdict[data-state="ok"] { color: var(--brand-600); }
 .bundle-verdict .verdict[data-state="fail"] { color: #b91c1c; }
 .bundle-verdict .verdict-header {
   display: flex;
@@ -624,7 +628,7 @@ footer.site-footer a:hover { text-decoration-color: #0d4f4f; color: #0d4f4f; }
 .bundle-scope h2 { font-size: 14px; margin: 0 0 var(--space-3); text-transform: uppercase; letter-spacing: 0.5px; color: #525252; }
 .bundle-scope .checks-list { list-style: none; padding: 0; margin: 0; }
 .bundle-scope .checks-list li { padding: var(--space-1) 0; font-size: 13px; }
-.bundle-scope .check-pass::before { content: "✓ "; color: #0a7c3a; font-weight: bold; }
+.bundle-scope .check-pass::before { content: "✓ "; color: var(--brand-600); font-weight: bold; }
 .bundle-scope .check-fail::before { content: "✗ "; color: #b91c1c; font-weight: bold; }
 .bundle-failures { margin-top: var(--space-4); padding: var(--space-3); background: #fef2f2; border-radius: 4px; border-left: 3px solid #b91c1c; }
 .bundle-failures h3 { font-size: 13px; margin: 0 0 var(--space-2); color: #b91c1c; }
@@ -651,12 +655,12 @@ footer.site-footer a:hover { text-decoration-color: #0d4f4f; color: #0d4f4f; }
 .bundle-files { padding: var(--space-5); }
 .bundle-files h2 { font-size: 14px; margin: 0 0 var(--space-3); text-transform: uppercase; letter-spacing: 0.5px; color: #525252; }
 .bundle-file-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.bundle-file-table th, .bundle-file-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid #e5e5e5; }
-.bundle-file-table th { font-weight: 500; color: #737373; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; }
+.bundle-file-table th, .bundle-file-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border-soft); }
+.bundle-file-table th { font-weight: 500; color: var(--color-fg-tertiary); text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; }
 .bundle-file-table .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 .bundle-file-table .tabular { font-variant-numeric: tabular-nums; color: #525252; }
-.bundle-status.ok { color: #0a7c3a; }
-.bundle-status.neutral { color: #737373; }
+.bundle-status.ok { color: var(--brand-600); }
+.bundle-status.neutral { color: var(--color-fg-tertiary); }
 
 /* Mobile responsive : stack cards vertically, shrink type. */
 @media (max-width: 600px) {
