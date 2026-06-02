@@ -106,6 +106,68 @@ pub fn verify_ecdsa_p256_der_core(
         .map_err(|e| format!("SIGNATURE_INVALID: {e}"))
 }
 
+/// Article 14 first-class binding — entry point for the JS bundle dispatcher.
+///
+/// Input : the bytes of `raw/events.proto` extracted from the v0.4 bundle ZIP
+/// (length-prefixed envelope stream, see [`crate::oversight_binding`] module
+/// doc for the wire layout). The dispatcher already verifies this file's
+/// SHA-256 against `manifest.json`, so by the time we get here the bytes are
+/// known-untampered ; this verifier asserts a SEMANTIC property over them
+/// (every `HumanOversightEvent` provably binds to an `ai.inference` referent
+/// on the same chain).
+///
+/// Returns :
+/// ```js
+/// {
+///   "result": "VERIFIED" | "FAILED",
+///   "oversight_count": <int>,                // when VERIFIED
+///   "chain_index": <int>,                    // when FAILED — zero-based
+///   "reason": "<human-readable>"             // when FAILED
+/// }
+/// ```
+///
+/// Pre-Article-14-first-class, the JS bundle CLI line 236-237 explicitly
+/// noted "per-event chain signatures in raw/events.proto … the v0.4 verifier
+/// doesn't iterate them" — oversight binding fell into the same gap. This
+/// export closes that gap on the WASM side ; the parallel Java verifier
+/// `com.carvetrace.verify.chain.OversightBindingVerifier` does the same on
+/// the server side, and the cross-impl harness asserts byte-identity of the
+/// verdict shape.
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn verify_oversight_binding(events_proto_bytes: &[u8]) -> JsValue {
+    simple_to_js(&verify_oversight_binding_core(events_proto_bytes))
+}
+
+/// Host-testable core of [`verify_oversight_binding`] — same projection logic,
+/// returns a [`SimpleJson`] so host-side tests don't need the wasm-bindgen
+/// runtime.
+pub fn verify_oversight_binding_core(events_proto_bytes: &[u8]) -> SimpleJson {
+    use crate::oversight_binding::{verify_oversight_binding, OversightBindingResult};
+    let mut map: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    match verify_oversight_binding(events_proto_bytes) {
+        OversightBindingResult::Verified { oversight_count } => {
+            map.insert("result".to_string(), SimpleJson::Str("VERIFIED".to_string()));
+            map.insert(
+                "oversight_count".to_string(),
+                SimpleJson::Number(oversight_count as i64),
+            );
+        }
+        OversightBindingResult::Failed {
+            chain_index,
+            reason,
+        } => {
+            map.insert("result".to_string(), SimpleJson::Str("FAILED".to_string()));
+            map.insert(
+                "chain_index".to_string(),
+                SimpleJson::Number(chain_index as i64),
+            );
+            map.insert("reason".to_string(), SimpleJson::Str(reason));
+        }
+    }
+    SimpleJson::Object(map)
+}
+
 /// `.ctp`) bytes (typically supplied via `await file.arrayBuffer()` then
 /// `new Uint8Array(buffer)`) and returns a structured object:
 ///

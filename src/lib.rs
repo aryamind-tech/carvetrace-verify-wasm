@@ -37,6 +37,12 @@ pub mod range_completeness;
 pub mod canonical_report;
 pub mod rfc3161;
 
+// Article 14 — first-class oversight binding verifier. Walks the bundle's
+// `raw/events.proto` envelope stream and asserts every HumanOversightEvent
+// provably binds to an ai.inference referent on the same chain. WASM parity
+// for `com.carvetrace.verify.chain.OversightBindingVerifier`.
+pub mod oversight_binding;
+
 // Slice D: envelope (format_version=2) verifier. Mirrors the Java
 // `com.carvetrace.verify.envelope` package + the Python
 // `carvetrace_verify.envelope` package field-for-field. The cross-impl

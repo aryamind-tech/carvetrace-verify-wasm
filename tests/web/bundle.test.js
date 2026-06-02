@@ -80,12 +80,20 @@ check(
 // emits. Drift here is the flag-qui-ment the operator flagged at the Phase 05
 // STOP gate. Any future refactor that softens or removes these must update
 // BOTH the Java + JS sides simultaneously.
+// Article 14 first-class binding (2026-06-02) widened the validated scope :
+// previously the verifier only attested the bundle envelope + embedded report
+// signature ; now it ALSO re-derives every HumanOversightEvent's binding to
+// an ai.inference referent on the chain. The "and" punctuation moved, and the
+// scope block grew the Article 14 line. Drift here is still a flag-qui-ment —
+// these strings remain the verbatim assertions the operator stands behind.
 const REQUIRED_SCOPE_LINES = [
   "Scope : the verifier validated",
-  "the bundle envelope (manifest signature + every file's SHA-256), and",
-  "the embedded report.proto attestation (same producer public key).",
+  "the bundle envelope (manifest signature + every file's SHA-256),",
+  "the embedded report.proto attestation (same producer public key), and",
+  "Article 14 oversight bindings — every HumanOversightEvent in",
+  "raw/events.proto provably names an ai.inference event on the same chain.",
   "Not yet verified by this tool (v0.5 work — the bundle still contains the",
-  "per-event chain signatures in raw/events.proto",
+  "per-event ECDSA chain signatures in raw/events.proto",
   "per-TSA-anchor RFC 3161 token validation against the QTSP certificate",
   "Bitcoin OTS anchor cross-check against a public Bitcoin block explorer.",
 ];
@@ -101,7 +109,7 @@ for (const line of REQUIRED_SCOPE_LINES) {
 
 const REQUIRED_HTML_DEFERRED = [
   "Not yet verified by this tool",
-  "per-event chain signatures",
+  "per-event ECDSA chain signatures",
   "raw/events.proto",
   "RFC 3161",
   "Bitcoin OTS anchor",

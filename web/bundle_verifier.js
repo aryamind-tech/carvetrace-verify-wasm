@@ -27,6 +27,7 @@
 import {
   verify_ecdsa_p256_der,
   verify_v03_report,
+  verify_oversight_binding,
 } from "./pkg/carvetrace_verify_wasm.js";
 
 // --------- minimal ZIP reader ---------
@@ -299,6 +300,34 @@ export async function verifyBundle(zipBytes, publicKeyPem) {
     }
   }
 
+  // 4. Article 14 first-class binding (CARVETRACE.WASM.OVERSIGHT_BINDING).
+  // Walks raw/events.proto and asserts every HumanOversightEvent provably
+  // names an ai.inference event on the same chain. Re-derives the central
+  // "the human oversaw THIS specific decision" claim in the prospect's
+  // browser instead of trusting the producer's assertion.
+  const eventsProto = entries.get("raw/events.proto");
+  if (!eventsProto) {
+    checks.push(
+      "Article 14 oversight bindings : SKIPPED — raw/events.proto absent (older bundle format)",
+    );
+  } else {
+    let ov;
+    try {
+      ov = verify_oversight_binding(eventsProto);
+    } catch (e) {
+      failures.push(`oversight-binding WASM call threw: ${e.message ?? e}`);
+      return { overallVerified: false, checks, failures, manifestObject, entries: [] };
+    }
+    if (ov && ov.result === "VERIFIED") {
+      checks.push(
+        `Article 14 oversight bindings : OK (${ov.oversight_count} HumanOversightEvent(s) bound to ai.inference)`,
+      );
+    } else {
+      const detail = `chain_index=${ov?.chain_index ?? "?"} — ${ov?.reason ?? "unknown"}`;
+      failures.push(`Article 14 oversight binding : INVALID — ${detail}`);
+    }
+  }
+
   return {
     overallVerified: failures.length === 0,
     checks,
@@ -328,13 +357,16 @@ export function renderVerdictSummary(verdict) {
   if (verdict.overallVerified) {
     lines.push("");
     lines.push("Scope : the verifier validated");
-    lines.push("  - the bundle envelope (manifest signature + every file's SHA-256), and");
-    lines.push("  - the embedded report.proto attestation (same producer public key).");
+    lines.push("  - the bundle envelope (manifest signature + every file's SHA-256),");
+    lines.push("  - the embedded report.proto attestation (same producer public key), and");
+    lines.push("  - Article 14 oversight bindings — every HumanOversightEvent in");
+    lines.push("    raw/events.proto provably names an ai.inference event on the same chain.");
     lines.push("");
     lines.push("Not yet verified by this tool (v0.5 work — the bundle still contains the");
     lines.push("underlying data) :");
-    lines.push("  - per-event chain signatures in raw/events.proto (every CarveEvent carries");
-    lines.push("    its own ECDSA signature ; the v0.4 verifier doesn't iterate them).");
+    lines.push("  - per-event ECDSA chain signatures in raw/events.proto (each CarveEvent");
+    lines.push("    carries its own producer signature ; the binding check above asserts a");
+    lines.push("    semantic property, not a per-event signature).");
     lines.push("  - per-TSA-anchor RFC 3161 token validation against the QTSP certificate");
     lines.push("    chain.");
     lines.push("  - Bitcoin OTS anchor cross-check against a public Bitcoin block explorer.");

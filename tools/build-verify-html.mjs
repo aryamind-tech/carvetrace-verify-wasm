@@ -508,7 +508,7 @@ const html = `<!doctype html>
           <h3>Not yet verified by this tool (v0.5 work)</h3>
           <p class="deferred-hint">The bundle still contains the underlying data &mdash; these checks are deferred to a future verifier release :</p>
           <ul>
-            <li>per-event chain signatures in <code>raw/events.proto</code> (every <code>CarveEvent</code> carries its own ECDSA signature ; the v0.4 verifier doesn't iterate them)</li>
+            <li>per-event ECDSA chain signatures in <code>raw/events.proto</code> (each <code>CarveEvent</code> carries its own producer signature ; the Article 14 oversight-binding check above re-derives a semantic property of the chain, but does not yet iterate per-event signatures)</li>
             <li>per-TSA-anchor RFC 3161 token validation against the QTSP certificate chain</li>
             <li>Bitcoin OTS anchor cross-check against a public Bitcoin block explorer</li>
           </ul>
@@ -639,6 +639,22 @@ async function verifyBundle(zipBytes, publicKeyPem) {
     else { checks.push({name: "embedded report attestation", status: "fail", detail: rv?.reason || rv?.detail || "unknown"}); failures.push("embedded report attestation INVALID — " + (rv?.reason || rv?.detail || "unknown")); }
   } else {
     checks.push({name: "embedded report attestation", status: "skip", detail: "report.proto absent"});
+  }
+
+  // Article 14 first-class binding (Piece 1.B). Re-derives "the human oversaw
+  // THIS specific decision" prospect-side, not asserted by the producer.
+  const eventsProto = entries.get("raw/events.proto");
+  if (eventsProto) {
+    const ov = verify_oversight_binding(eventsProto);
+    if (ov && ov.result === "VERIFIED") {
+      checks.push({name: "Article 14 oversight bindings", status: "pass", detail: ov.oversight_count + " HumanOversightEvent(s) bound to ai.inference"});
+    } else {
+      const detail = "chain_index=" + (ov?.chain_index ?? "?") + " — " + (ov?.reason || "unknown");
+      checks.push({name: "Article 14 oversight bindings", status: "fail", detail});
+      failures.push("Article 14 oversight binding INVALID — " + detail);
+    }
+  } else {
+    checks.push({name: "Article 14 oversight bindings", status: "skip", detail: "raw/events.proto absent (older bundle format)"});
   }
 
   return {

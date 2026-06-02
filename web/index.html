@@ -130,7 +130,7 @@
           <h3>Not yet verified by this tool (v0.5 work)</h3>
           <p class="deferred-hint">The bundle still contains the underlying data — these checks are deferred to a future verifier release :</p>
           <ul>
-            <li>per-event chain signatures in <code>raw/events.proto</code> (every <code>CarveEvent</code> carries its own ECDSA signature ; the v0.4 verifier doesn't iterate them)</li>
+            <li>per-event ECDSA chain signatures in <code>raw/events.proto</code> (each <code>CarveEvent</code> carries its own producer signature ; the Article 14 oversight-binding check above re-derives a semantic property of the chain, but does not yet iterate per-event signatures)</li>
             <li>per-TSA-anchor RFC 3161 token validation against the QTSP certificate chain</li>
             <li>Bitcoin OTS anchor cross-check against a public Bitcoin block explorer</li>
           </ul>
