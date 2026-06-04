@@ -43,6 +43,12 @@ pub mod rfc3161;
 // for `com.carvetrace.verify.chain.OversightBindingVerifier`.
 pub mod oversight_binding;
 
+// CARVETRACE.FORGEABILITY Phase A.5 — per-event producer-signature authentication.
+// Walks the bundle's raw/events.proto envelope stream and verifies every event's
+// ECDSA-P256 producer_signature against the canonical preimage. WASM parity for
+// `com.carvetrace.verify.chain.ChainVerifier#verifyAuthenticated`.
+pub mod chain_authentication;
+
 // Slice D: envelope (format_version=2) verifier. Mirrors the Java
 // `com.carvetrace.verify.envelope` package + the Python
 // `carvetrace_verify.envelope` package field-for-field. The cross-impl

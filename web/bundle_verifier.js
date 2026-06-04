@@ -28,6 +28,7 @@ import {
   verify_ecdsa_p256_der,
   verify_v03_report,
   verify_oversight_binding,
+  verify_chain_signatures,
 } from "./pkg/carvetrace_verify_wasm.js";
 
 // --------- minimal ZIP reader ---------
@@ -300,6 +301,36 @@ export async function verifyBundle(zipBytes, publicKeyPem) {
     }
   }
 
+  // 5. CARVETRACE.FORGEABILITY Phase A.5 — per-event producer signature
+  // authentication. The bundle envelope's bundle.sig over manifest.json (verified
+  // above) catches POST-bundling tampering of raw/events.proto via SHA-256, but
+  // does NOT catch PRE-bundling forged producer signatures on individual events.
+  // verify_chain_signatures re-derives every event's signature against the
+  // canonical preimage in the prospect's browser — closes the asymmetry with
+  // the CLI's verifyAuthenticated path.
+  const eventsProtoForSig = entries.get("raw/events.proto");
+  if (!eventsProtoForSig) {
+    checks.push(
+      "per-event chain signatures : SKIPPED — raw/events.proto absent (older bundle format)",
+    );
+  } else {
+    let cs;
+    try {
+      cs = verify_chain_signatures(eventsProtoForSig, publicKeyPem);
+    } catch (e) {
+      failures.push(`chain-signature WASM call threw: ${e.message ?? e}`);
+      return { overallVerified: false, checks, failures, manifestObject, entries: [] };
+    }
+    if (cs && cs.result === "VERIFIED") {
+      checks.push(
+        `per-event chain signatures : OK (${cs.events_authenticated} event(s) authenticated against producer public key)`,
+      );
+    } else {
+      const detail = `chain_index=${cs?.chain_index ?? "?"} — ${cs?.reason ?? "unknown"}`;
+      failures.push(`per-event chain signatures : INVALID — ${detail}`);
+    }
+  }
+
   // 4. Article 14 first-class binding (CARVETRACE.WASM.OVERSIGHT_BINDING).
   // Walks raw/events.proto and asserts every HumanOversightEvent provably
   // names an ai.inference event on the same chain. Re-derives the central
@@ -358,15 +389,15 @@ export function renderVerdictSummary(verdict) {
     lines.push("");
     lines.push("Scope : the verifier validated");
     lines.push("  - the bundle envelope (manifest signature + every file's SHA-256),");
-    lines.push("  - the embedded report.proto attestation (same producer public key), and");
+    lines.push("  - the embedded report.proto attestation (same producer public key),");
+    lines.push("  - every event's producer_signature in raw/events.proto, ECDSA-P256 over the");
+    lines.push("    canonical preimage (CARVETRACE.FORGEABILITY Phase A.5 — same authentication");
+    lines.push("    the CLI's `integrity check --producer-public-key` runs), and");
     lines.push("  - Article 14 oversight bindings — every HumanOversightEvent in");
     lines.push("    raw/events.proto provably names an ai.inference event on the same chain.");
     lines.push("");
     lines.push("Not yet verified by this tool (v0.5 work — the bundle still contains the");
     lines.push("underlying data) :");
-    lines.push("  - per-event ECDSA chain signatures in raw/events.proto (each CarveEvent");
-    lines.push("    carries its own producer signature ; the binding check above asserts a");
-    lines.push("    semantic property, not a per-event signature).");
     lines.push("  - per-TSA-anchor RFC 3161 token validation against the QTSP certificate");
     lines.push("    chain.");
     lines.push("  - Bitcoin OTS anchor cross-check against a public Bitcoin block explorer.");

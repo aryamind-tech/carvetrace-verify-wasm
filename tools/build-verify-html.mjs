@@ -508,7 +508,6 @@ const html = `<!doctype html>
           <h3>Not yet verified by this tool (v0.5 work)</h3>
           <p class="deferred-hint">The bundle still contains the underlying data &mdash; these checks are deferred to a future verifier release :</p>
           <ul>
-            <li>per-event ECDSA chain signatures in <code>raw/events.proto</code> (each <code>CarveEvent</code> carries its own producer signature ; the Article 14 oversight-binding check above re-derives a semantic property of the chain, but does not yet iterate per-event signatures)</li>
             <li>per-TSA-anchor RFC 3161 token validation against the QTSP certificate chain</li>
             <li>Bitcoin OTS anchor cross-check against a public Bitcoin block explorer</li>
           </ul>
@@ -639,6 +638,22 @@ async function verifyBundle(zipBytes, publicKeyPem) {
     else { checks.push({name: "embedded report attestation", status: "fail", detail: rv?.reason || rv?.detail || "unknown"}); failures.push("embedded report attestation INVALID — " + (rv?.reason || rv?.detail || "unknown")); }
   } else {
     checks.push({name: "embedded report attestation", status: "skip", detail: "report.proto absent"});
+  }
+
+  // CARVETRACE.FORGEABILITY Phase A.5 — per-event producer signature
+  // authentication. Same as the live web bundle_verifier.js path.
+  const eventsProtoForSig = entries.get("raw/events.proto");
+  if (eventsProtoForSig) {
+    const cs = verify_chain_signatures(eventsProtoForSig, publicKeyPem);
+    if (cs && cs.result === "VERIFIED") {
+      checks.push({name: "per-event chain signatures", status: "pass", detail: cs.events_authenticated + " event(s) authenticated"});
+    } else {
+      const detail = "chain_index=" + (cs?.chain_index ?? "?") + " — " + (cs?.reason || "unknown");
+      checks.push({name: "per-event chain signatures", status: "fail", detail});
+      failures.push("per-event chain signatures INVALID — " + detail);
+    }
+  } else {
+    checks.push({name: "per-event chain signatures", status: "skip", detail: "raw/events.proto absent (older bundle format)"});
   }
 
   // Article 14 first-class binding (Piece 1.B). Re-derives "the human oversaw

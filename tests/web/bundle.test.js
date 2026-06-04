@@ -80,20 +80,20 @@ check(
 // emits. Drift here is the flag-qui-ment the operator flagged at the Phase 05
 // STOP gate. Any future refactor that softens or removes these must update
 // BOTH the Java + JS sides simultaneously.
-// Article 14 first-class binding (2026-06-02) widened the validated scope :
-// previously the verifier only attested the bundle envelope + embedded report
-// signature ; now it ALSO re-derives every HumanOversightEvent's binding to
-// an ai.inference referent on the chain. The "and" punctuation moved, and the
-// scope block grew the Article 14 line. Drift here is still a flag-qui-ment —
-// these strings remain the verbatim assertions the operator stands behind.
+// CARVETRACE.FORGEABILITY Phase A.5 (2026-06-04) widened the validated scope
+// AGAIN : the verifier now ALSO authenticates each event's producer_signature
+// against the bundle's verification/public-key.pem (mirror of the CLI's
+// `integrity check --producer-public-key`). The per-event ECDSA line moved
+// UP from the "Not yet verified" block to the "Scope : verified" block ;
+// the punctuation after the embedded-report bullet flipped from "and" to ",".
 const REQUIRED_SCOPE_LINES = [
   "Scope : the verifier validated",
   "the bundle envelope (manifest signature + every file's SHA-256),",
-  "the embedded report.proto attestation (same producer public key), and",
+  "the embedded report.proto attestation (same producer public key),",
+  "every event's producer_signature in raw/events.proto, ECDSA-P256 over the",
   "Article 14 oversight bindings — every HumanOversightEvent in",
   "raw/events.proto provably names an ai.inference event on the same chain.",
   "Not yet verified by this tool (v0.5 work — the bundle still contains the",
-  "per-event ECDSA chain signatures in raw/events.proto",
   "per-TSA-anchor RFC 3161 token validation against the QTSP certificate",
   "Bitcoin OTS anchor cross-check against a public Bitcoin block explorer.",
 ];
@@ -109,8 +109,8 @@ for (const line of REQUIRED_SCOPE_LINES) {
 
 const REQUIRED_HTML_DEFERRED = [
   "Not yet verified by this tool",
-  "per-event ECDSA chain signatures",
-  "raw/events.proto",
+  // Phase A.5 — per-event ECDSA was moved into the VERIFIED scope ; the deferred
+  // block no longer carries that line. Only TSA + Bitcoin OTS remain as residual.
   "RFC 3161",
   "Bitcoin OTS anchor",
 ];

@@ -139,6 +139,70 @@ pub fn verify_oversight_binding(events_proto_bytes: &[u8]) -> JsValue {
     simple_to_js(&verify_oversight_binding_core(events_proto_bytes))
 }
 
+/// CARVETRACE.FORGEABILITY Phase A.5 — per-event producer-signature authentication
+/// for the bundle's `raw/events.proto`. Mirror of Java's
+/// `ChainVerifier#verifyAuthenticated` (carvetrace-verify@a039489).
+///
+/// Input :
+///   `events_proto_bytes`   the bytes of `raw/events.proto` extracted from the
+///                          bundle ZIP (length-prefixed envelope stream, same as
+///                          `verify_oversight_binding`)
+///   `public_key_pem`       the producer's public key in PEM-encoded ECDSA-P256
+///                          SubjectPublicKeyInfo form (the bundle ships this at
+///                          `verification/public-key.pem`)
+///
+/// Returns :
+/// ```js
+/// {
+///   "result": "VERIFIED" | "FAILED",
+///   "events_authenticated": <int>,   // when VERIFIED
+///   "chain_index": <int>,            // when FAILED — zero-based
+///   "reason": "<human-readable>"     // when FAILED
+/// }
+/// ```
+///
+/// Closes the WASM-side half of the integrity gap : pre-A.5 the browser
+/// verifier-of-record reached "VERIFIED" without per-event signature validation,
+/// trusting only the bundle envelope. The bundle envelope catches POST-bundling
+/// tampering (because `bundle.sig` covers `manifest.json` which carries
+/// `SHA-256(raw/events.proto)`), but PRE-bundling forged signatures slipped
+/// through. This export closes that residual.
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn verify_chain_signatures(events_proto_bytes: &[u8], public_key_pem: &str) -> JsValue {
+    simple_to_js(&verify_chain_signatures_core(events_proto_bytes, public_key_pem))
+}
+
+/// Host-testable core of [`verify_chain_signatures`].
+pub fn verify_chain_signatures_core(
+    events_proto_bytes: &[u8],
+    public_key_pem: &str,
+) -> SimpleJson {
+    use crate::chain_authentication::{verify_chain_signatures, ChainSignaturesResult};
+    let mut map: BTreeMap<String, SimpleJson> = BTreeMap::new();
+    match verify_chain_signatures(events_proto_bytes, public_key_pem) {
+        ChainSignaturesResult::Verified { events_authenticated } => {
+            map.insert("result".to_string(), SimpleJson::Str("VERIFIED".to_string()));
+            map.insert(
+                "events_authenticated".to_string(),
+                SimpleJson::Number(events_authenticated as i64),
+            );
+        }
+        ChainSignaturesResult::Failed {
+            chain_index,
+            reason,
+        } => {
+            map.insert("result".to_string(), SimpleJson::Str("FAILED".to_string()));
+            map.insert(
+                "chain_index".to_string(),
+                SimpleJson::Number(chain_index as i64),
+            );
+            map.insert("reason".to_string(), SimpleJson::Str(reason));
+        }
+    }
+    SimpleJson::Object(map)
+}
+
 /// Host-testable core of [`verify_oversight_binding`] — same projection logic,
 /// returns a [`SimpleJson`] so host-side tests don't need the wasm-bindgen
 /// runtime.
