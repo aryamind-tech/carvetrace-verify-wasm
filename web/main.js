@@ -23,11 +23,14 @@ const actions = document.getElementById("actions");
 const printBtn = document.getElementById("print-pdf");
 const copyUrlBtn = document.getElementById("copy-url");
 const footerBuild = document.getElementById("footer-build");
+const footerBuildWrap = document.getElementById("footer-build-wrap");
 
 // Footer build identifier — pulled from the script's URL so a deploy that
 // adds a ?build=<sha> query string surfaces it for auditor reproducibility.
-// Falls back to "unknown" when the URL has no ?build= param, which is what
-// local file:// loads will see.
+// When no build SHA is in the URL we don't display a placeholder ; an
+// "unknown" label on a verifier-of-record reads as a credibility risk.
+// Instead, point auditors at the SHA-256 manifest (always-true, always-
+// verifiable) and reveal the build chip only when ?build= is supplied.
 (function setBuildFooter() {
   try {
     const scriptEl = document.currentScript ||
@@ -35,11 +38,13 @@ const footerBuild = document.getElementById("footer-build");
     const src = scriptEl ? scriptEl.src : window.location.href;
     const url = new URL(src, window.location.href);
     const build = url.searchParams.get("build");
-    if (build) {
+    if (build && footerBuildWrap) {
       footerBuild.textContent = build;
+      footerBuildWrap.removeAttribute("hidden");
     }
   } catch (e) {
-    /* footer.build stays "unknown" */
+    /* leave the build chip hidden ; the SHA-256 manifest link is the
+       always-on integrity handle. */
   }
 })();
 
