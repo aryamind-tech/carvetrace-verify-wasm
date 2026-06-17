@@ -20,9 +20,9 @@
 # fail loudly if a deploy is attempted with empty credentials, which is the
 # right failure mode (no silent partial deploy).
 
-# TODO_OPERATOR_DOMAIN: verify.carvetrace.com is not registered as of 2026-05-15.
-# The deploy target / Pages project name / CNAME above will need to be re-pointed
-# to whichever public domain operator settles on for the CarveTrace verifier.
+# Public deploy target : https://verify.carvetrace.com (Cloudflare Pages project
+# `verify-carvetrace-com`, custom-domain bound 2026-05-21). Forks for a different
+# hostname must re-point both the Pages project name and the CNAME.
 name: Deploy verify.carvetrace.com
 
 on:

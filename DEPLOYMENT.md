@@ -1,13 +1,12 @@
 # Deploying verify.carvetrace.com
 
-The static site that hosts the in-browser CarveTrace Verifier. Intended for **Cloudflare
-Pages** (any static-asset host works — Netlify, Vercel, GitHub Pages, S3+CloudFront).
+The static site that hosts the in-browser CarveTrace Verifier. Deployed on **Cloudflare
+Pages** at https://verify.carvetrace.com (live since 2026-05-21). Any static-asset host
+works for a forked deployment — Netlify, Vercel, GitHub Pages, S3+CloudFront.
 
-> **TODO_OPERATOR_DOMAIN.** `verify.carvetrace.com` is the placeholder used throughout this
-> repo. As of 2026-05-15 the apex domain is not registered. Pick the public hostname before
-> the first deploy; either change the configuration to match, or accept the placeholder and
-> register `carvetrace.com` later. Anywhere `verify.carvetrace.com` appears in the deploy
-> workflow / static assets is the substitution point.
+If you are forking this for a different hostname, search-and-replace
+`verify.carvetrace.com` across the repo and update the `cloudflare/pages-action` step in
+`.github/workflows/deploy-verify-site.yml`.
 
 ## What ships
 

@@ -1,5 +1,10 @@
 # SHIP — CARVETRACE.WASM.SCOPE_A_AND_B
 
+> **Historical ship report (May 2026 snapshot).** Items below labelled
+> `TODO_OPERATOR_DOMAIN` were resolved 2026-05-21 — `verify.carvetrace.com`
+> is registered, live, and the deploy pipeline runs against it. Kept for
+> git-archaeology context.
+
 **Verdict :** `WASM_VERIFIER_V03_PARTIAL_FUNCTIONAL`
 
 WASM verifier (`verify.carvetrace.com`) now covers all v0.3 report

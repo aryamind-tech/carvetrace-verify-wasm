@@ -36,8 +36,7 @@ The demo flow:
 
 1. Generate a proof on the server side via `carvetrace-cli witness
    --log=payments --output=demo.ctp` (or equivalent SDK call).
-2. Open the deployed static site (the target domain `verify.carvetrace.com`
-   is a TODO_OPERATOR_DOMAIN — operator picks the final public hostname)
+2. Open the deployed static site at [verify.carvetrace.com](https://verify.carvetrace.com)
    or run `python3 -m http.server -d web 8000` for a local preview.
    Deployment instructions: [`DEPLOYMENT.md`](DEPLOYMENT.md).
 3. Drag `demo.ctp` onto the page → green VERIFIED badge.
