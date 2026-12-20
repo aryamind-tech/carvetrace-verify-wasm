@@ -7,7 +7,7 @@ no human review gates).
 
 ### Fixture corpus location
 
-Found in `/home/othman/projects/carvetrace-verify-python/tests/corpus/`, NOT
+Found in `~/projects/carvetrace-verify-python/tests/corpus/`, NOT
 `tests/fixtures/` as the prompt's draft wrapper assumed. Layout:
 
 - `corpus/valid/`     — 9 `.ctp` files (`V01..V09`)
@@ -273,7 +273,7 @@ discipline match D53.2 + D53.3 + D53.4.
 NOT executed in this run per operator instruction. To deploy:
 
 ```bash
-cd /home/othman/projects/carvetrace-verify-wasm
+cd ~/projects/carvetrace-verify-wasm
 wasm-pack build --release --target web --out-dir pkg -- --features wasm
 # Drag the web/ + pkg/ directories into the verify.carvetrace.com
 # Cloudflare Pages project, OR push to the git remote that the Pages
@@ -359,7 +359,7 @@ consume them.
 
 ## Cross-impl harness re-run
 
-`python3 /home/othman/projects/carvetrace-verify-python/tools/run_cross_impl.py`
+`python3 ~/projects/carvetrace-verify-python/tools/run_cross_impl.py`
 returned 28/28 full agreement on the corpus `.ctp` files (Java +
 Python; this harness does not include the WASM leg directly — the
 WASM-side conformance for the multi-party + anchor JSON fixtures
